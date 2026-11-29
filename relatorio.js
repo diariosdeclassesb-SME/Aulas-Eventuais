@@ -110,8 +110,7 @@ const dataPagto = (l) => l.pago && l.pago_em ? new Date(l.pago_em).toLocaleDateS
 function renderFicha() {
     $('tabelaFicha').querySelector('tbody').innerHTML = visiveis().map(l => `
         <tr>
-            <td><input type="checkbox" ${l.pago ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}
-                 style="width:auto" onchange="marcar([${l.ids}], this.checked, this)"></td>
+            <td>${isAdmin ? `<input type="checkbox" ${l.pago ? 'checked' : ''} style="width:auto" onchange="marcar([${l.ids}], this.checked, this)">` : (l.pago ? '✅ Conferido' : '⏳ Pendente')}</td>
             <td>${br(l.data)}</td><td>${esc(l.escola)}</td><td>${esc(l.ausente)}</td>
             <td>${esc(l.disciplina)}</td><td>${l.aulas}</td>
             <td id="pg-${l.ids[0]}">${dataPagto(l)}</td>

@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     escolaAtualId = perfil.escola_id;
 
     ligarEventos();
+    montarGrade();
     adicionarDia();
     atualizarTela();
 
@@ -40,7 +41,7 @@ async function carregarDadosBase() {
 
 async function carregarPessoas() {
     const { data, error } = await window.supabase.from('professores')
-        .select('id, nome, tipo_vinculo, professor_escolas!inner(escola_id)')
+        .select('id, nome, tipo_vinculo, cargo_gestor, professor_escolas!inner(escola_id)')
         .eq('professor_escolas.escola_id', escolaAtualId)
         .in('tipo_vinculo', ['efetivo', 'contratado', 'gestor']).eq('ativo', true).order('nome');
     if (error) mostrarToast('Erro ao carregar professores: ' + error.message, 'error');
@@ -50,10 +51,6 @@ async function carregarPessoas() {
     $('profTitular').innerHTML = '<option value="">Selecione...</option>' +
         titulares.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
 
-    $('tabelaTitulares').querySelector('tbody').innerHTML = pessoas.map(p => `
-        <tr><td>${esc(p.nome)}</td><td>${ROTULOS[p.tipo_vinculo]}</td>
-        <td style="text-align:right"><button type="button" class="btn-danger" onclick="removerPessoa(${p.id})">Remover</button></td></tr>`).join('')
-        || '<tr><td>Nenhum cadastro nesta escola.</td></tr>';
     atualizarTela();
 }
 
@@ -147,13 +144,14 @@ function atualizarTela() {
     $('profOutros').required = houve && !eventual;
 
     if (!eventual) {
-        const lista = pessoas.filter(p => p.tipo_vinculo === tipo);
+        const cargoSel = $('tipoSubstituto').value.split('|')[1];
+        const lista = pessoas.filter(p => p.tipo_vinculo === tipo && (tipo !== 'gestor' || !p.cargo_gestor || p.cargo_gestor === cargoSel));
         $('rotuloOutros').textContent = tipo === 'gestor' ? 'Nome do Gestor:' : `Nome do Professor ${ROTULOS[tipo]}:`;
         const atual = $('profOutros').value;
         $('profOutros').innerHTML = '<option value="">Selecione...</option>' +
             lista.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
         if (lista.some(p => String(p.id) === atual)) $('profOutros').value = atual;
-        if (!lista.length) $('profOutros').innerHTML = `<option value="">Nenhum cadastrado — adicione abaixo em "Professores e Gestores"</option>`;
+        if (!lista.length) $('profOutros').innerHTML = `<option value="">Nenhum cadastrado — peça à SME para vincular à escola</option>`;
     }
 }
 
@@ -172,25 +170,8 @@ function ligarEventos() {
 
     $('btnAddDia').addEventListener('click', () => adicionarDia());
     $('btnGerarDias').addEventListener('click', gerarDias);
-    $('formTitular').addEventListener('submit', adicionarPessoa);
     $('formRegistro').addEventListener('submit', salvarRegistro);
 }
-
-// ========== PROFESSORES / GESTORES DA ESCOLA ==========
-async function adicionarPessoa(e) {
-    e.preventDefault();
-    const { error } = await window.supabase.rpc('rpc_adicionar_professor_escola',
-        { p_nome: $('titNome').value, p_tipo: $('titTipo').value });
-    if (error) return mostrarToast(error.message, 'error');
-    e.target.reset(); mostrarToast('Cadastro adicionado!'); carregarPessoas();
-}
-
-window.removerPessoa = async (id) => {
-    if (!confirm('Remover da lista desta escola? O histórico de registros é mantido.')) return;
-    const { error } = await window.supabase.rpc('rpc_remover_professor_escola', { p_id: id });
-    if (error) return mostrarToast(error.message, 'error');
-    carregarPessoas();
-};
 
 // ========== DIAS (vários períodos no mesmo dia) ==========
 function adicionarDia(data = '', m = '', t = '', n = '') {
@@ -206,23 +187,38 @@ function adicionarDia(data = '', m = '', t = '', n = '') {
     $('listaDias').appendChild(div);
 }
 
+const DIAS_SEMANA = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado']];
+
+function montarGrade() {
+    const campo = (cls, d) => `<input type="number" min="0" max="10" class="${cls}" data-dow="${d}" placeholder="aulas">`;
+    $('gradeSemana').innerHTML =
+        '<div class="semana-linha" style="font-size:12px;font-weight:600;color:#4a5568"><span>Dia da semana</span><span>Manhã</span><span>Tarde</span><span>Noite</span></div>' +
+        DIAS_SEMANA.map(([d, nome]) => `<div class="semana-linha"><span>${nome}</span>${campo('sem-m', d)}${campo('sem-t', d)}${campo('sem-n', d)}</div>`).join('');
+}
+
 function gerarDias() {
     const ini = $('ausenciaIni').value, fim = $('ausenciaFim').value;
     if (!ini || !fim) return mostrarToast('Preencha primeiro as datas da ausência.', 'warning');
     if (fim < ini) return mostrarToast('A data final é anterior à inicial.', 'warning');
-    const m = $('genM').value, t = $('genT').value, n = $('genN').value;
-    if (!(+m || +t || +n)) return mostrarToast('Informe as aulas de pelo menos um período.', 'warning');
+
+    const grade = {};
+    DIAS_SEMANA.forEach(([d]) => {
+        const q = (cls) => parseInt(document.querySelector(`.${cls}[data-dow="${d}"]`).value) || 0;
+        grade[d] = [q('sem-m'), q('sem-t'), q('sem-n')];
+    });
+    if (!Object.values(grade).some(g => g.some(x => x > 0))) return mostrarToast('Informe as aulas de ao menos um dia da semana.', 'warning');
 
     const cur = new Date(ini + 'T12:00:00'), end = new Date(fim + 'T12:00:00');
-    const pular = $('genSemFds').checked;
     $('listaDias').innerHTML = '';
     let qtd = 0;
-    while (cur <= end && qtd < 62) {
-        const dow = cur.getDay();
-        if (!(pular && (dow === 0 || dow === 6))) { adicionarDia(cur.toLocaleDateString('en-CA'), m, t, n); qtd++; }
+    while (cur <= end && qtd < 120) {
+        const g = grade[cur.getDay()];
+        if (g && g.some(x => x > 0)) { adicionarDia(cur.toLocaleDateString('en-CA'), g[0] || '', g[1] || '', g[2] || ''); qtd++; }
         cur.setDate(cur.getDate() + 1);
     }
-    mostrarToast(`${qtd} dias gerados. Remova feriados com o X.`, 'success');
+    if (!qtd) { adicionarDia(); return mostrarToast('Nenhum dia do período cai nos dias da semana informados.', 'warning'); }
+    const aviso = ($('tipoSubstituto').value === 'eventual' && qtd > 15) ? ' Atenção: o eventual não pode passar de 15 dias no período de 20 a 19.' : '';
+    mostrarToast(`${qtd} dias gerados. Remova feriados com o X.${aviso}`, aviso ? 'warning' : 'success');
 }
 
 // ========== SALVAR ==========

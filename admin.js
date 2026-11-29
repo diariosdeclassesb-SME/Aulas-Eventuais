@@ -2,7 +2,41 @@
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS = ['PEB I', 'PEB II', 'PEB III'];
-const VINCULOS = { efetivo: 'Efetivo', contratado: 'Contratado', gestor: 'Gestor' };
+const VINCULOS = { efetivo: 'Professor Efetivo', contratado: 'Professor Contratado', gestor: 'Gestor' };
+const CARGOS = ['Diretor Administrativo', 'Diretor Pedagógico', 'Mediador', 'Outro'];
+const vincLabel = (p) => p.tipo_vinculo === 'gestor'
+    ? `Gestor (${(p.cargo_gestor || 'sem tipo').replace('Diretor ', '')})` : VINCULOS[p.tipo_vinculo];
+window.toggleCargo = (px) => {
+    const g = $(px + 'Tipo').value === 'gestor';
+    $(px + 'CargoBox').style.display = g ? 'block' : 'none';
+    $(px + 'DiscBox').style.display = g ? 'none' : 'block';
+};
+
+// Carrega cadastros + vínculos em consultas separadas (mostra o erro real se algo falhar)
+async function carregarProfs(tipos) {
+    const db = window.supabase;
+    const { data: profs, error } = await db.from('professores').select('*').in('tipo_vinculo', tipos).eq('ativo', true).order('nome');
+    if (error) { mostrarToast('Erro ao carregar cadastros: ' + error.message, 'error'); return []; }
+    const ids = profs.map(p => p.id);
+    const rel = async (tabela, cols) => {
+        if (!ids.length) return [];
+        const r = await db.from(tabela).select(cols).in('professor_id', ids);
+        if (r.error) { mostrarToast(`Erro em ${tabela}: ${r.error.message}. Verifique se o migracao_4.sql foi executado.`, 'error'); return []; }
+        return r.data || [];
+    };
+    const [cats, escs, discs] = await Promise.all([
+        rel('professor_categorias', 'professor_id, categoria'),
+        rel('professor_escolas', 'professor_id, escola_id, sede'),
+        rel('professor_disciplinas', 'professor_id, disciplina_id')]);
+    return profs.map(p => ({
+        ...p,
+        professor_categorias: cats.filter(c => c.professor_id === p.id),
+        professor_escolas: escs.filter(e => e.professor_id === p.id)
+            .map(e => ({ ...e, escolas: { nome: escolas.find(x => x.id === e.escola_id)?.nome } })),
+        professor_disciplinas: discs.filter(d => d.professor_id === p.id)
+            .map(d => ({ ...d, disciplinas: { nome: disciplinas.find(x => x.id === d.disciplina_id)?.nome } }))
+    }));
+}
 
 let escolas = [], disciplinas = [];
 const cache = { eventual: [], professor: [], escola: [], motivo: [] };
@@ -47,14 +81,15 @@ function camposProf(px, eventual, item) {
     } else {
         const eSel = (item?.professor_escolas || []).map(e => e.escola_id);
         const sede = (item?.professor_escolas || []).find(e => e.sede)?.escola_id;
-        h += `<div class="form-group"><label>Vínculo:</label><select id="${px}Tipo">${Object.entries(VINCULOS).map(([v, t]) =>
+        h += `<div class="form-group"><label>Tipo de cadastro:</label><select id="${px}Tipo" onchange="toggleCargo('${px}')">${Object.entries(VINCULOS).map(([v, t]) =>
                 `<option value="${v}" ${item?.tipo_vinculo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="form-group" id="${px}CargoBox" style="display:${item?.tipo_vinculo === 'gestor' ? 'block' : 'none'}"><label>Tipo de gestor:</label><select id="${px}Cargo">${CARGOS.map(c => `<option value="${c}" ${item?.cargo_gestor === c ? 'selected' : ''}>${c.replace('Diretor ', '')}</option>`).join('')}</select></div>
             <div class="form-group"><label>Escolas onde atua (marque todas):</label>${checks(px + 'Esc', escolas, eSel)}</div>
             <div class="form-group"><label>Escola Sede (onde tem mais aulas):</label><select id="${px}Sede">
                 <option value="">Selecione...</option>${escolas.map(e =>
                 `<option value="${e.id}" ${e.id === sede ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>`;
     }
-    h += `<div class="form-group"><label>Disciplinas:</label>${checks(px + 'Disc', disciplinas.filter(d => d.ativo || dSel.includes(d.id)), dSel)}</div>
+    h += `<div class="form-group" id="${px}DiscBox" style="display:${!eventual && item?.tipo_vinculo === 'gestor' ? 'none' : 'block'}"><label>Disciplinas:</label>${checks(px + 'Disc', disciplinas.filter(d => d.ativo || dSel.includes(d.id)), dSel)}</div>
         <div class="form-group"><label>Observações:</label>
         <textarea id="${px}Obs" rows="3" style="width:100%;padding:10px;border:2px solid #e2e8f0;border-radius:8px;font:inherit">${esc(item?.observacoes)}</textarea></div>`;
     return h;
@@ -85,6 +120,7 @@ async function salvarProf(px, eventual, id) {
         if (escSel.length === 1) sede = escSel[0];
         if (!sede || !escSel.includes(sede)) throw new Error('Informe a Escola Sede entre as escolas marcadas.');
         base.tipo_vinculo = $(px + 'Tipo').value;
+        base.cargo_gestor = base.tipo_vinculo === 'gestor' ? $(px + 'Cargo').value : null;
     }
 
     if (id) ok(await db.from('professores').update(base).eq('id', id));
@@ -162,10 +198,7 @@ window.alternarDisciplina = async (id, ativo) => {
 
 // ===== EVENTUAIS =====
 async function carregarEventuais() {
-    const { data } = await window.supabase.from('professores')
-        .select('id, nome, telefone, observacoes, professor_categorias(categoria), professor_disciplinas(disciplina_id, disciplinas(nome))')
-        .eq('tipo_vinculo', 'eventual').eq('ativo', true).order('nome');
-    cache.eventual = data || [];
+    cache.eventual = await carregarProfs(['eventual']);
     $('tabelaEventuais').querySelector('tbody').innerHTML = cache.eventual.map(p => `
         <tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
         <td>${esc(p.telefone) || '-'}</td>
@@ -182,10 +215,7 @@ $('formEventual').addEventListener('submit', async (e) => {
 
 // ===== PROFESSORES E GESTORES (um cadastro, várias escolas) =====
 async function carregarProfessores() {
-    const { data } = await window.supabase.from('professores')
-        .select('id, nome, tipo_vinculo, observacoes, professor_escolas(escola_id, sede, escolas(nome)), professor_disciplinas(disciplina_id, disciplinas(nome))')
-        .in('tipo_vinculo', ['efetivo', 'contratado', 'gestor']).eq('ativo', true).order('nome');
-    cache.professor = data || [];
+    cache.professor = await carregarProfs(['efetivo', 'contratado', 'gestor']);
     renderProfessores();
 }
 function renderProfessores() {
@@ -195,7 +225,7 @@ function renderProfessores() {
         const escs = [...p.professor_escolas].sort((a, b) => b.sede - a.sede)
             .map(e => e.sede ? `<b>★ ${esc(e.escolas?.nome)}</b>` : esc(e.escolas?.nome)).join('<br>');
         return `<tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
-            <td>${VINCULOS[p.tipo_vinculo]}</td><td>${escs}</td>
+            <td>${vincLabel(p)}</td><td>${escs}</td>
             <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
             <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
             <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></td></tr>`;
