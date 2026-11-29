@@ -1,6 +1,7 @@
 // admin.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const on = (id, ev, fn) => document.getElementById(id)?.addEventListener(ev, fn);
 const CATS = ['PEB I', 'PEB II', 'PEB III'];
 const VINCULOS = { efetivo: 'Professor Efetivo', contratado: 'Professor Contratado', gestor: 'Gestor' };
 const CARGOS = ['Diretor Administrativo', 'Diretor Pedagógico', 'Mediador', 'Outro'];
@@ -54,9 +55,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         $('tab-' + btn.dataset.tab).classList.add('active');
     }));
 
-    await Promise.all([carregarEscolas(), carregarDisciplinas()]);
-    renderFormsNovos();
-    carregarEventuais(); carregarProfessores(); carregarMotivos();
+    const etapa = async (nome, fn) => { try { await fn(); } catch (e) { erroTela(nome, e); } };
+    await etapa('escolas', carregarEscolas);
+    await etapa('disciplinas', carregarDisciplinas);
+    await etapa('formulários', async () => renderFormsNovos());
+    await etapa('eventuais', carregarEventuais);
+    await etapa('professores', carregarProfessores);
+    await etapa('motivos', carregarMotivos);
+    diagnostico();
 });
 
 // ===== BLOCOS DE FORMULÁRIO REUTILIZÁVEIS =====
@@ -96,8 +102,8 @@ function camposProf(px, eventual, item) {
 }
 
 function renderFormsNovos() {
-    $('camposNovoEventual').innerHTML = camposProf('nv', true);
-    $('camposNovoProfessor').innerHTML = camposProf('nv', false);
+    $('camposNovoEventual').innerHTML = camposProf('nve', true);
+    $('camposNovoProfessor').innerHTML = camposProf('nvp', false);
 }
 
 // Salva professor/eventual + vínculos (escolas, disciplinas, categorias)
@@ -167,7 +173,7 @@ async function carregarEscolas() {
         escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 }
 
-$('formEscola').addEventListener('submit', async (e) => {
+on('formEscola', 'submit', async (e) => {
     e.preventDefault();
     const { error } = await window.supabase.from('escolas')
         .insert([{ nome: $('escolaNome').value.trim(), email: $('escolaEmail').value.trim() || null }]);
@@ -184,7 +190,7 @@ async function carregarDisciplinas() {
         <tr><td style="${d.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(d.nome)}</td>
         <td style="text-align:right"><button class="btn-secondary" onclick="alternarDisciplina(${d.id}, ${!d.ativo})">${d.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
 }
-$('formDisciplina').addEventListener('submit', async (e) => {
+on('formDisciplina', 'submit', async (e) => {
     e.preventDefault();
     const { error } = await window.supabase.from('disciplinas').insert([{ nome: $('disciplinaNome').value.trim() }]);
     if (error) return mostrarToast(error.code === '23505' ? 'Disciplina já existe.' : error.message, 'error');
@@ -207,9 +213,9 @@ async function carregarEventuais() {
         <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button>
         <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`).join('');
 }
-$('formEventual').addEventListener('submit', async (e) => {
+on('formEventual', 'submit', async (e) => {
     e.preventDefault();
-    try { await salvarProf('nv', true); } catch (err) { return mostrarToast(err.message, 'error'); }
+    try { await salvarProf('nve', true); } catch (err) { return mostrarToast(err.message, 'error'); }
     mostrarToast('Eventual cadastrado!'); renderFormsNovos(); carregarEventuais();
 });
 
@@ -231,10 +237,10 @@ function renderProfessores() {
             <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></td></tr>`;
     }).join('');
 }
-$('filtroEscolaProf').addEventListener('change', renderProfessores);
-$('formProfessor').addEventListener('submit', async (e) => {
+on('filtroEscolaProf', 'change', renderProfessores);
+on('formProfessor', 'submit', async (e) => {
     e.preventDefault();
-    try { await salvarProf('nv', false); } catch (err) { return mostrarToast(err.message, 'error'); }
+    try { await salvarProf('nvp', false); } catch (err) { return mostrarToast(err.message, 'error'); }
     mostrarToast('Professor cadastrado!'); renderFormsNovos(); carregarProfessores();
 });
 
@@ -247,7 +253,7 @@ async function carregarMotivos() {
         <td style="text-align:right"><button class="btn-secondary" onclick="abrirEdicao('motivo', ${m.id})">Editar</button>
         <button class="btn-secondary" onclick="alternarMotivo(${m.id}, ${!m.ativo})">${m.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
 }
-$('formMotivo').addEventListener('submit', async (e) => {
+on('formMotivo', 'submit', async (e) => {
     e.preventDefault();
     const { error } = await window.supabase.from('motivos_ausencia').insert([{ nome: $('motivoNome').value.trim() }]);
     if (error) return mostrarToast(error.code === '23505' ? 'Motivo já existe.' : error.message, 'error');
@@ -275,7 +281,7 @@ window.abrirEdicao = (tipo, id) => {
 };
 window.fecharModal = () => { $('modalEditar').style.display = 'none'; edicao = null; };
 
-$('formEditar').addEventListener('submit', async (e) => {
+on('formEditar', 'submit', async (e) => {
     e.preventDefault();
     const { tipo, id } = edicao;
     const db = window.supabase;
@@ -297,3 +303,23 @@ $('formEditar').addEventListener('submit', async (e) => {
     fecharModal();
     mostrarToast('Alterações salvas!');
 });
+
+// ===== DIAGNÓSTICO NA TELA =====
+function banner() {
+    let b = document.getElementById('diag');
+    if (!b) {
+        b = document.createElement('div');
+        b.id = 'diag';
+        b.style.cssText = 'font-size:12px;color:#718096;margin-bottom:10px;';
+        document.querySelector('.container').prepend(b);
+    }
+    return b;
+}
+function erroTela(nome, e) {
+    console.error(nome, e);
+    banner().insertAdjacentHTML('beforeend', `<div style="color:#c53030;font-weight:600;">⚠️ Erro em ${esc(nome)}: ${esc(e?.message || e)}</div>`);
+}
+function diagnostico() {
+    banner().insertAdjacentHTML('beforeend',
+        `Admin v6 — Escolas: ${escolas.length} | Disciplinas: ${disciplinas.length} | Eventuais: ${cache.eventual.length} | Professores/Gestores: ${cache.professor.length}`);
+}

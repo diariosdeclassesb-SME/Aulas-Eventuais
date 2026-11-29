@@ -29,6 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         b.classList.add('active');
         $('secFicha').style.display = b.dataset.modo === 'ficha' ? 'block' : 'none';
         $('secRH').style.display = b.dataset.modo === 'rh' ? 'block' : 'none';
+        if (b.dataset.modo === 'rh') $('btnGerarRH').click(); // atualiza a lista sempre que abrir a aba
     }));
 
     montarCiclos();
@@ -135,10 +136,14 @@ function atualizarTotais() {
 
 // Salva a conferência no banco (registro permanente)
 window.marcar = async (ids, valor, el) => {
-    const { error } = await window.supabase.rpc('rpc_marcar_pago', { p_ids: ids, p_pago: valor });
+    const { data: qtd, error } = await window.supabase.rpc('rpc_marcar_pago', { p_ids: ids, p_pago: valor });
     if (error) {
         if (el) el.checked = !valor;
         return mostrarToast(error.message, 'error');
+    }
+    if (!qtd) {
+        if (el) el.checked = !valor;
+        return mostrarToast('Nada foi salvo no banco. Confirme que o migracao_3.sql foi executado e que você está logado como administrador.', 'error');
     }
     linhas.forEach(l => {
         if (!l.ids.some(i => ids.includes(i))) return;

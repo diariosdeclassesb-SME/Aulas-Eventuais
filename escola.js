@@ -187,7 +187,7 @@ function adicionarDia(data = '', m = '', t = '', n = '') {
     $('listaDias').appendChild(div);
 }
 
-const DIAS_SEMANA = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado']];
+const DIAS_SEMANA = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta']];
 
 function montarGrade() {
     const campo = (cls, d) => `<input type="number" min="0" max="10" class="${cls}" data-dow="${d}" placeholder="aulas">`;
