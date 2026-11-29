@@ -24,9 +24,9 @@
     <div class="container">
         <div class="tabs">
             <button class="tab-btn active" data-tab="eventuais">🧑‍🏫 Eventuais</button>
-            <button class="tab-btn" data-tab="professores">👩‍🏫 Professores por Escola</button>
+            <button class="tab-btn" data-tab="professores">👩‍🏫 Professores e Gestores</button>
             <button class="tab-btn" data-tab="escolas">🏫 Escolas</button>
-            <button class="tab-btn" data-tab="motivos">📝 Motivos de Falta</button>
+            <button class="tab-btn" data-tab="motivos">📝 Motivos e Disciplinas</button>
         </div>
 
         <!-- Eventuais -->
@@ -34,44 +34,33 @@
             <div class="card">
                 <h2>➕ Novo Professor Eventual</h2>
                 <form id="formEventual">
-                    <div class="form-group"><label>Nome completo:</label><input type="text" id="evNome" required></div>
-                    <div class="form-group"><label>Telefone / WhatsApp:</label><input type="text" id="evTel" placeholder="(12) 99999-9999" required></div>
-                    <div class="form-group">
-                        <label>Categorias em que atua:</label>
-                        <label><input type="checkbox" name="evCat" value="PEB I"> PEB I</label>
-                        <label><input type="checkbox" name="evCat" value="PEB II"> PEB II</label>
-                        <label><input type="checkbox" name="evCat" value="PEB III"> PEB III</label>
-                    </div>
+                    <div id="camposNovoEventual"></div>
                     <button type="submit" class="btn-primary">Cadastrar</button>
                 </form>
             </div>
             <div class="card">
                 <h2>📋 Lista de Eventuais</h2>
                 <div class="table-container"><table class="data-table" id="tabelaEventuais">
-                    <thead><tr><th>Nome</th><th>Contato</th><th>Categorias</th><th></th></tr></thead><tbody></tbody>
+                    <thead><tr><th>Nome</th><th>Contato</th><th>Categorias</th><th>Disciplinas</th><th></th></tr></thead><tbody></tbody>
                 </table></div>
             </div>
         </div>
 
-        <!-- Professores por escola -->
+        <!-- Professores e Gestores -->
         <div id="tab-professores" class="tab-content">
             <div class="card">
-                <h2>➕ Novo Professor / Gestor da Escola</h2>
+                <h2>➕ Novo Professor / Gestor</h2>
                 <form id="formProfessor">
-                    <div class="form-group"><label>Escola:</label><select id="profEscola" class="select-escola" required></select></div>
-                    <div class="form-group"><label>Nome completo:</label><input type="text" id="profNome" required></div>
-                    <div class="form-group">
-                        <label>Vínculo:</label>
-                        <select id="profTipo"><option value="efetivo">Efetivo</option><option value="contratado">Contratado</option></select>
-                    </div>
+                    <div id="camposNovoProfessor"></div>
                     <button type="submit" class="btn-primary">Cadastrar</button>
                 </form>
             </div>
             <div class="card">
-                <h2>📋 Professores</h2>
-                <div class="form-group"><select id="filtroEscolaProf" class="select-escola"></select></div>
+                <h2>📋 Professores e Gestores</h2>
+                <div class="form-group"><select id="filtroEscolaProf"></select></div>
+                <small style="color:#718096;display:block;margin-bottom:10px;">★ = Escola Sede (onde tem mais aulas). 📝 = tem observação (passe o mouse).</small>
                 <div class="table-container"><table class="data-table" id="tabelaProfessores">
-                    <thead><tr><th>Nome</th><th>Vínculo</th><th>Escola</th><th></th></tr></thead><tbody></tbody>
+                    <thead><tr><th>Nome</th><th>Vínculo</th><th>Escolas</th><th>Disciplinas</th><th></th></tr></thead><tbody></tbody>
                 </table></div>
             </div>
         </div>
@@ -85,7 +74,6 @@
                     <div class="form-group"><label>E-mail:</label><input type="email" id="escolaEmail"></div>
                     <button type="submit" class="btn-primary">Cadastrar</button>
                 </form>
-                <small style="color:#718096">O login da escola é criado no Supabase (Authentication → Users) e ligado à escola na tabela <b>perfis</b>.</small>
             </div>
             <div class="card">
                 <h2>📋 Escolas</h2>
@@ -95,7 +83,7 @@
             </div>
         </div>
 
-        <!-- Motivos -->
+        <!-- Motivos e Disciplinas -->
         <div id="tab-motivos" class="tab-content">
             <div class="card">
                 <h2>➕ Novo Motivo de Falta</h2>
@@ -103,17 +91,22 @@
                     <input type="text" id="motivoNome" placeholder="Ex.: Doação de Sangue" required>
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
+                <table class="data-table" id="tabelaMotivos" style="margin-top:15px"><tbody></tbody></table>
             </div>
             <div class="card">
-                <h2>📋 Motivos</h2>
-                <table class="data-table" id="tabelaMotivos"><tbody></tbody></table>
+                <h2>➕ Nova Disciplina</h2>
+                <form id="formDisciplina" style="display:flex;gap:10px;">
+                    <input type="text" id="disciplinaNome" placeholder="Ex.: Informática" required>
+                    <button type="submit" class="btn-primary">Adicionar</button>
+                </form>
+                <table class="data-table" id="tabelaDisciplinas" style="margin-top:15px"><tbody></tbody></table>
             </div>
         </div>
     </div>
 
     <!-- Janela de edição -->
     <div id="modalEditar" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:500;align-items:center;justify-content:center;padding:20px;">
-        <div class="card" style="width:100%;max-width:480px;margin:0;max-height:90vh;overflow-y:auto;">
+        <div class="card" style="width:100%;max-width:520px;margin:0;max-height:90vh;overflow-y:auto;">
             <h2 id="modalTitulo">Editar</h2>
             <form id="formEditar">
                 <div id="modalCampos"></div>
