@@ -1,5 +1,6 @@
 // escola.js
 let escolaAtualId = null;
+let titulares = [];
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,15 +31,65 @@ async function carregarDadosBase() {
     $('ausenciaDisciplina').innerHTML = '<option value="">Selecione...</option>' +
         (disc || []).map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('');
 
-    // Efetivos e contratados DESTA escola
-    const { data: profs } = await window.supabase.from('professores').select('id, nome, tipo_vinculo')
-        .in('tipo_vinculo', ['efetivo', 'contratado']).eq('escola_id', escolaAtualId).eq('ativo', true).order('nome');
-
-    const opts = (profs || []).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
-    $('profTitular').innerHTML = '<option value="">Selecione...</option>' + opts;
-    $('profOutros').innerHTML = '<option value="">Selecione...</option>' +
-        (profs || []).map(p => `<option value="${p.id}">${esc(p.nome)} (${p.tipo_vinculo})</option>`).join('');
+    await carregarTitulares();
+    await carregarMotivos();
+    await carregarListaEventuais();
 }
+
+async function carregarMotivos() {
+    const { data } = await window.supabase.from('motivos_ausencia').select('nome').eq('ativo', true).order('nome');
+    $('ausenciaMotivo').innerHTML = (data || []).map(m => `<option>${esc(m.nome)}</option>`).join('');
+}
+
+async function carregarTitulares() {
+    const { data } = await window.supabase.from('professores').select('id, nome, tipo_vinculo')
+        .in('tipo_vinculo', ['efetivo', 'contratado']).eq('escola_id', escolaAtualId).eq('ativo', true).order('nome');
+    const profs = data || [];
+    titulares = profs;
+    $('profTitular').innerHTML = '<option value="">Selecione...</option>' +
+        profs.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+    $('profOutros').innerHTML = '<option value="">Selecione...</option>' +
+        profs.map(p => `<option value="${p.id}">${esc(p.nome)} (${p.tipo_vinculo})</option>`).join('');
+    $('tabelaTitulares').querySelector('tbody').innerHTML = profs.map(p => `
+        <tr><td>${esc(p.nome)}</td><td><select onchange="alterarVinculo(${p.id}, this.value)" style="width:auto;padding:6px;">
+            <option value="efetivo" ${p.tipo_vinculo === 'efetivo' ? 'selected' : ''}>Efetivo</option>
+            <option value="contratado" ${p.tipo_vinculo === 'contratado' ? 'selected' : ''}>Contratado</option></select></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn-secondary" onclick="editarTitular(${p.id})">Editar</button> <button class="btn-danger" onclick="removerTitular(${p.id})">Remover</button></td></tr>`).join('')
+        || '<tr><td>Nenhum professor cadastrado.</td></tr>';
+}
+
+$('formTitular').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { error } = await window.supabase.from('professores').insert([{
+        nome: $('titNome').value.trim(), tipo_vinculo: $('titTipo').value, escola_id: escolaAtualId }]);
+    if (error) return mostrarToast(error.message, 'error');
+    e.target.reset(); mostrarToast('Professor adicionado!'); carregarTitulares();
+});
+
+window.removerTitular = async (id) => {
+    if (!confirm('Remover professor da lista? O histórico de registros é mantido.')) return;
+    const { error } = await window.supabase.from('professores').update({ ativo: false }).eq('id', id);
+    if (error) return mostrarToast(error.message, 'error');
+    carregarTitulares();
+};
+
+// Lista de eventuais: nome + contato (o contato NÃO é gravado nos registros)
+async function carregarListaEventuais() {
+    const box = $('listaEventuais');
+    const { data, error } = await window.supabase.rpc('rpc_buscar_eventuais', {
+        p_escola_id: escolaAtualId, p_categoria: $('listaCategoria').value,
+        p_data: new Date().toLocaleDateString('en-CA') });
+    if (error) { box.innerHTML = '<p class="alerta-vazio">Erro ao carregar.</p>'; return; }
+    if (!data.length) { box.innerHTML = '<p class="alerta-vazio">Nenhum eventual nesta categoria.</p>'; return; }
+    box.innerHTML = data.map(p => {
+        const num = (p.telefone || '').replace(/\D/g, '');
+        const tel = num ? `<a href="https://wa.me/55${num}" target="_blank">${esc(p.telefone)}</a>` : 'sem contato';
+        return `<div class="item-alerta" style="background:#f7fafc;color:#2d3748;border-left:4px solid ${p.bloqueado ? '#f56565' : '#48bb78'}">
+            <div><div>${esc(p.nome)}</div><div style="font-size:12px;font-weight:normal">${tel}</div></div>
+            <div style="text-align:right;font-size:11px;font-weight:normal">${p.bloqueado ? '🚫 bloqueado' : p.dias_trabalhados + ' dias'}</div></div>`;
+    }).join('');
+}
+$('listaCategoria').addEventListener('change', carregarListaEventuais);
 
 // ========== ALERTAS ==========
 async function carregarAlertas() {
@@ -215,3 +266,19 @@ $('formRegistro').addEventListener('submit', async (e) => {
         btn.disabled = false; btn.textContent = '✅ Salvar Registro Completo';
     }
 });
+
+window.editarTitular = async (id) => {
+    const p = titulares.find(x => x.id === id);
+    const nome = prompt('Nome do professor:', p?.nome || '');
+    if (nome === null) return;
+    if (!nome.trim()) return mostrarToast('O nome não pode ficar em branco.', 'error');
+    const { error } = await window.supabase.from('professores').update({ nome: nome.trim() }).eq('id', id);
+    if (error) return mostrarToast(error.message, 'error');
+    mostrarToast('Nome atualizado!'); carregarTitulares();
+};
+
+window.alterarVinculo = async (id, tipo) => {
+    const { error } = await window.supabase.from('professores').update({ tipo_vinculo: tipo }).eq('id', id);
+    if (error) return mostrarToast(error.message, 'error');
+    mostrarToast('Vínculo atualizado!'); carregarTitulares();
+};
