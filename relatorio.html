@@ -6,7 +6,6 @@
     <title>Relatórios - SME Santa Branca</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- Bibliotecas para gerar o PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.1/jspdf.plugin.autotable.min.js"></script>
 </head>
@@ -14,78 +13,87 @@
     <header class="main-header">
         <div class="header-content">
             <div class="header-logo">
-                <h1>Emissão de Relatórios</h1>
+                <img src="Santa_Branca_Logo.png" alt="Logo" onerror="this.style.display='none'">
+                <h1>Relatórios</h1>
             </div>
             <div class="user-info">
+                <button class="btn-secondary" id="btnVoltar">⬅ Voltar</button>
                 <button class="btn-logout" onclick="fazerLogout()">Sair</button>
-                <button class="btn-secondary" onclick="window.location.href='dashboard-escola.html'" id="btnVoltar" style="margin-left: 10px;">⬅ Voltar</button>
             </div>
         </div>
     </header>
 
     <div class="container">
-        <div class="card">
-            <h2>📄 Configurar Relatório</h2>
-            
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                <!-- Filtro de Escola (só admin vê) -->
-                <div class="form-group" id="divEscola" style="display: none;">
-                    <label>Escola:</label>
-                    <select id="filtroEscola">
-                        <option value="">Todas as Escolas</option>
-                    </select>
-                </div>
-
-                <!-- Filtro de Professor -->
-                <div class="form-group">
-                    <label>Professor Eventual:</label>
-                    <select id="filtroProfessor" required>
-                        <option value="">Carregando...</option>
-                    </select>
-                </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                <!-- Filtro de Data -->
-                <div class="form-group">
-                    <label>Data Inicial (opcional):</label>
-                    <input type="date" id="dataInicio">
-                </div>
-                <div class="form-group">
-                    <label>Data Final (opcional):</label>
-                    <input type="date" id="dataFim">
-                </div>
-            </div>
-            
-            <small style="color: #718096; display: block; margin-bottom: 20px;">
-                * Deixe as datas em branco para gerar o relatório completo (desde o primeiro registro).
-            </small>
-
-            <button class="btn-primary" id="btnGerarPDF" style="width: 100%; font-size: 18px; padding: 15px;">
-                🖨️ Gerar Relatório em PDF
-            </button>
+        <div class="tabs">
+            <button class="tab-btn active" data-modo="ficha">🧑‍🏫 Ficha do Eventual</button>
+            <button class="tab-btn" data-modo="rh" id="tabRH" style="display:none">📋 Lista Geral (RH)</button>
         </div>
 
-        <!-- Prévia na Tela -->
-        <div class="card" id="divPreview" style="display: none;">
-            <h2>👁️ Prévia dos Dados</h2>
-            <div class="table-container">
-                <table class="data-table" id="tabelaPreview">
-                    <thead>
-                        <tr>
-                            <th>Data</th>
-                            <th>Escola</th>
-                            <th>Professor Substituído</th>
-                            <th>Disciplina</th>
-                            <th>Período</th>
-                            <th>Qtd Aulas</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+        <!-- Filtro de período (comum) -->
+        <div class="card">
+            <h2>📅 Período</h2>
+            <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:15px;">
+                <div class="form-group"><label>Ciclo de pagamento (20 a 19):</label><select id="selCiclo"></select></div>
+                <div class="form-group"><label>Data inicial:</label><input type="date" id="dataIni"></div>
+                <div class="form-group"><label>Data final:</label><input type="date" id="dataFim"></div>
             </div>
-            <h3 style="text-align: right; margin-top: 15px;">Total de Aulas: <span id="totalAulasPreview" style="color: #667eea;">0</span></h3>
-            <h3 style="text-align: right; margin-top: 5px;">Total de Dias: <span id="totalDiasPreview" style="color: #48bb78;">0</span></h3>
+        </div>
+
+        <!-- FICHA INDIVIDUAL -->
+        <div id="secFicha">
+            <div class="card">
+                <h2>🧑‍🏫 Ficha Individual</h2>
+                <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:15px;">
+                    <div class="form-group"><label>Professor Eventual:</label><select id="filtroProfessor"></select></div>
+                    <div class="form-group" id="divEscola" style="display:none"><label>Escola:</label><select id="filtroEscola"><option value="">Todas</option></select></div>
+                    <div class="form-group"><label>Situação:</label>
+                        <select id="filtroStatus"><option value="">Todos</option><option value="pendente">Pendentes</option><option value="pago">Conferidos</option></select>
+                    </div>
+                </div>
+                <button class="btn-primary" id="btnBuscar">🔍 Buscar</button>
+            </div>
+
+            <div class="card" id="divResultado" style="display:none">
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px;">
+                    <h2 style="margin:0">Registros</h2>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn-secondary" id="btnMarcarTodos" style="display:none">✔ Conferir todos os pendentes</button>
+                        <button class="btn-secondary" id="btnPDF">🖨️ PDF</button>
+                        <button class="btn-secondary" id="btnCSV">📊 Excel (CSV)</button>
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="tabelaFicha">
+                        <thead><tr><th>Conferido</th><th>Data</th><th>Escola</th><th>Prof. Substituído</th><th>Disciplina</th><th>Período</th><th>Aulas</th><th>Conferido em</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div id="totais" style="text-align:right;margin-top:15px;line-height:1.8;"></div>
+            </div>
+        </div>
+
+        <!-- LISTA GERAL RH -->
+        <div id="secRH" style="display:none">
+            <div class="card">
+                <h2>📋 Lista Geral para o RH</h2>
+                <button class="btn-primary" id="btnGerarRH">🔍 Gerar lista do período</button>
+            </div>
+            <div class="card" id="divRH" style="display:none">
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px;">
+                    <h2 style="margin:0">Eventuais no período</h2>
+                    <div style="display:flex;gap:10px;">
+                        <button class="btn-secondary" id="btnPDFRH">🖨️ PDF</button>
+                        <button class="btn-secondary" id="btnCSVRH">📊 Excel (CSV)</button>
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="tabelaRH">
+                        <thead><tr><th>Professor</th><th>Dias</th><th>Total de aulas</th><th>Conferidas</th><th>Pendentes</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <h3 style="text-align:right;margin-top:15px;">Total geral de aulas: <span id="totalRH" style="color:#667eea"></span></h3>
+            </div>
         </div>
     </div>
 
