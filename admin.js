@@ -166,9 +166,19 @@ async function carregarEscolas() {
     const { data } = await window.supabase.from('escolas').select('*').order('nome');
     escolas = data || [];
     cache.escola = escolas;
-    $('tabelaEscolas').querySelector('tbody').innerHTML = escolas.map(e =>
-        `<tr><td>${esc(e.nome)}</td><td>${esc(e.email) || '-'}</td><td>${e.id}</td>
-        <td><button class="btn-secondary" onclick="abrirEdicao('escola', ${e.id})">Editar</button></td></tr>`).join('');
+    const { data: pf } = await window.supabase.from('perfis').select('escola_id').eq('tipo', 'escola');
+    const comLogin = new Set((pf || []).map(x => x.escola_id));
+    $('tabelaEscolas').querySelector('tbody').innerHTML = escolas.map(e => {
+        const tem = comLogin.has(e.id);
+        const btns = tem
+            ? `<button class="btn-secondary" onclick="abrirLogin('redefinir_senha', ${e.id})">🔑 Senha</button>
+               <button class="btn-secondary" onclick="abrirLogin('alterar_email', ${e.id})">✉️ E-mail</button>
+               <button class="btn-danger" onclick="abrirLogin('remover', ${e.id})">Remover login</button>`
+            : `<button class="btn-primary" onclick="abrirLogin('criar', ${e.id})">➕ Criar login</button>`;
+        return `<tr><td>${esc(e.nome)}</td><td>${esc(e.email) || '-'}</td>
+            <td>${tem ? '✅ Com login' : '— Sem login'}</td>
+            <td style="white-space:nowrap">${btns} <button class="btn-secondary" onclick="abrirEdicao('escola', ${e.id})">Editar</button></td></tr>`;
+    }).join('');
     $('filtroEscolaProf').innerHTML = '<option value="">Todas as escolas</option>' +
         escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 }
@@ -283,6 +293,7 @@ window.fecharModal = () => { $('modalEditar').style.display = 'none'; edicao = n
 
 on('formEditar', 'submit', async (e) => {
     e.preventDefault();
+    if (edicao.tipo.startsWith('login:')) return salvarLogin();
     const { tipo, id } = edicao;
     const db = window.supabase;
     try {
@@ -322,4 +333,61 @@ function erroTela(nome, e) {
 function diagnostico() {
     banner().insertAdjacentHTML('beforeend',
         `Admin v6 — Escolas: ${escolas.length} | Disciplinas: ${disciplinas.length} | Eventuais: ${cache.eventual.length} | Professores/Gestores: ${cache.professor.length}`);
+}
+
+// ===== LOGIN DAS ESCOLAS (Edge Function "gerenciar-login") =====
+window.gerarSenha = () => {
+    const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    return [...crypto.getRandomValues(new Uint32Array(10))].map(n => c[n % c.length]).join('');
+};
+
+async function chamarLogin(body) {
+    const { data, error } = await window.supabase.functions.invoke('gerenciar-login', { body });
+    if (error) {
+        let msg = error.message;
+        try { const j = await error.context.json(); if (j?.erro) msg = j.erro; } catch (_) {}
+        throw new Error(msg);
+    }
+    if (data?.erro) throw new Error(data.erro);
+    return data;
+}
+
+window.abrirLogin = (acao, escolaId) => {
+    const e = cache.escola.find(x => x.id === escolaId);
+    if (!e) return;
+    edicao = { tipo: 'login:' + acao, id: escolaId };
+
+    const emailBox = campo('lgEmail', 'E-mail de acesso da escola:', e.email || '', true, 'email');
+    const senhaBox = `<div class="form-group"><label>Senha provisória (mínimo 8 caracteres):</label>
+        <div style="display:flex;gap:8px;"><input type="text" id="lgSenha" minlength="8" required value="${gerarSenha()}">
+        <button type="button" class="btn-secondary" onclick="document.getElementById('lgSenha').value = gerarSenha()">Gerar outra</button></div>
+        <small style="color:#718096">Anote e informe à escola. Depois ela pode trocar em "Alterar senha".</small></div>`;
+
+    const telas = {
+        criar: ['Criar login — ' + e.nome, emailBox + senhaBox],
+        redefinir_senha: ['Nova senha — ' + e.nome, senhaBox],
+        alterar_email: ['Alterar e-mail — ' + e.nome, emailBox],
+        remover: ['Remover login — ' + e.nome, '<p>O login desta escola será apagado. Os registros já feitos são mantidos, mas ela não conseguirá entrar até você criar um novo login.</p>']
+    };
+    $('modalTitulo').textContent = telas[acao][0];
+    $('modalCampos').innerHTML = telas[acao][1];
+    $('modalEditar').style.display = 'flex';
+};
+
+async function salvarLogin() {
+    const acao = edicao.tipo.split(':')[1];
+    const body = { acao, escola_id: edicao.id };
+    if (acao === 'criar' || acao === 'alterar_email') body.email = $('lgEmail').value.trim();
+    if (acao === 'criar' || acao === 'redefinir_senha') body.senha = $('lgSenha').value;
+    if (acao === 'remover' && !confirm('Confirma remover o login desta escola?')) return;
+
+    try {
+        await chamarLogin(body);
+    } catch (err) {
+        return mostrarToast(err.message, 'error');
+    }
+    fecharModal();
+    await carregarEscolas();
+    if (body.senha) prompt('Login pronto! Copie os dados de acesso e envie à escola:', `E-mail: ${body.email || cache.escola.find(x => x.id === body.escola_id)?.email} | Senha: ${body.senha}`);
+    else mostrarToast('Feito!', 'success');
 }

@@ -78,3 +78,13 @@ function mostrarToast(mensagem, tipo = 'success') {
     setTimeout(() => toast.remove(), 3000);
 }
 window.mostrarToast = mostrarToast;
+
+// Alterar a própria senha (escola ou admin)
+window.alterarSenha = async function () {
+    const nova = prompt('Digite a nova senha (mínimo 8 caracteres):');
+    if (nova === null) return;
+    if (nova.length < 8) return mostrarToast('A senha deve ter pelo menos 8 caracteres.', 'error');
+    const { error } = await window.supabase.auth.updateUser({ password: nova });
+    if (error) return mostrarToast(error.message, 'error');
+    mostrarToast('Senha alterada com sucesso!', 'success');
+};
