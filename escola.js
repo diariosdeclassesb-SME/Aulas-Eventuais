@@ -1,87 +1,98 @@
 // escola.js
 let escolaAtualId = null;
-let titulares = [];
+let pessoas = []; // professores e gestores desta escola
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hojeISO = () => new Date().toLocaleDateString('en-CA');
+const ROTULOS = { efetivo: 'Efetivo', contratado: 'Contratado', gestor: 'Gestor' };
 
 document.addEventListener('DOMContentLoaded', async () => {
     const user = await verificarAutenticacao();
     if (!user) return;
-
     const perfil = await obterPerfil(user.id);
-    if (perfil?.tipo !== 'escola' || !perfil.escola_id) {
-        window.location.href = 'dashboard-admin.html';
-        return;
-    }
+    if (perfil?.tipo !== 'escola' || !perfil.escola_id) { window.location.href = 'dashboard-admin.html'; return; }
     escolaAtualId = perfil.escola_id;
 
-    await carregarDadosBase();
-    await carregarAlertas();
+    ligarEventos();
     adicionarDia();
-    toggleBuscaEventual();
+    atualizarTela();
+
+    await Promise.all([carregarDadosBase(), carregarAlertas(), carregarListaEventuais(), carregarEventuaisSelect()]);
 });
 
 // ========== DADOS BASE ==========
 async function carregarDadosBase() {
-    const { data: escola } = await window.supabase.from('escolas').select('nome').eq('id', escolaAtualId).single();
+    const db = window.supabase;
+    const { data: escola } = await db.from('escolas').select('nome').eq('id', escolaAtualId).single();
     if (escola) $('escolaNome').textContent = escola.nome;
 
-    const { data: disc } = await window.supabase.from('disciplinas').select('*').eq('ativo', true).order('nome');
+    const { data: disc } = await db.from('disciplinas').select('id, nome').eq('ativo', true).order('nome');
     $('ausenciaDisciplina').innerHTML = '<option value="">Selecione...</option>' +
         (disc || []).map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('');
 
-    await carregarTitulares();
-    await carregarMotivos();
-    await carregarListaEventuais();
+    const { data: mot } = await db.from('motivos_ausencia').select('nome').eq('ativo', true).order('nome');
+    $('ausenciaMotivo').innerHTML = '<option value="">Selecione...</option>' +
+        (mot || []).map(m => `<option>${esc(m.nome)}</option>`).join('');
+
+    await carregarPessoas();
 }
 
-async function carregarMotivos() {
-    const { data } = await window.supabase.from('motivos_ausencia').select('nome').eq('ativo', true).order('nome');
-    $('ausenciaMotivo').innerHTML = (data || []).map(m => `<option>${esc(m.nome)}</option>`).join('');
-}
+async function carregarPessoas() {
+    const { data, error } = await window.supabase.from('professores')
+        .select('id, nome, tipo_vinculo, professor_escolas!inner(escola_id)')
+        .eq('professor_escolas.escola_id', escolaAtualId)
+        .in('tipo_vinculo', ['efetivo', 'contratado', 'gestor']).eq('ativo', true).order('nome');
+    if (error) mostrarToast('Erro ao carregar professores: ' + error.message, 'error');
+    pessoas = data || [];
 
-async function carregarTitulares() {
-    const { data } = await window.supabase.from('professores').select('id, nome, tipo_vinculo')
-        .in('tipo_vinculo', ['efetivo', 'contratado']).eq('escola_id', escolaAtualId).eq('ativo', true).order('nome');
-    const profs = data || [];
-    titulares = profs;
+    const titulares = pessoas.filter(p => p.tipo_vinculo !== 'gestor');
     $('profTitular').innerHTML = '<option value="">Selecione...</option>' +
-        profs.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
-    $('profOutros').innerHTML = '<option value="">Selecione...</option>' +
-        profs.map(p => `<option value="${p.id}">${esc(p.nome)} (${p.tipo_vinculo})</option>`).join('');
-    $('tabelaTitulares').querySelector('tbody').innerHTML = profs.map(p => `
-        <tr><td>${esc(p.nome)}</td><td><select onchange="alterarVinculo(${p.id}, this.value)" style="width:auto;padding:6px;">
-            <option value="efetivo" ${p.tipo_vinculo === 'efetivo' ? 'selected' : ''}>Efetivo</option>
-            <option value="contratado" ${p.tipo_vinculo === 'contratado' ? 'selected' : ''}>Contratado</option></select></td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn-secondary" onclick="editarTitular(${p.id})">Editar</button> <button class="btn-danger" onclick="removerTitular(${p.id})">Remover</button></td></tr>`).join('')
-        || '<tr><td>Nenhum professor cadastrado.</td></tr>';
+        titulares.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+
+    $('tabelaTitulares').querySelector('tbody').innerHTML = pessoas.map(p => `
+        <tr><td>${esc(p.nome)}</td><td>${ROTULOS[p.tipo_vinculo]}</td>
+        <td style="text-align:right"><button type="button" class="btn-danger" onclick="removerPessoa(${p.id})">Remover</button></td></tr>`).join('')
+        || '<tr><td>Nenhum cadastro nesta escola.</td></tr>';
+    atualizarTela();
 }
 
-$('formTitular').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const { error } = await window.supabase.from('professores').insert([{
-        nome: $('titNome').value.trim(), tipo_vinculo: $('titTipo').value, escola_id: escolaAtualId }]);
-    if (error) return mostrarToast(error.message, 'error');
-    e.target.reset(); mostrarToast('Professor adicionado!'); carregarTitulares();
-});
+// ========== ALERTAS E LISTA DE EVENTUAIS ==========
+async function carregarAlertas() {
+    const box = $('listaAlertas');
+    const { data, error } = await window.supabase.from('vw_alerta_eventuais').select('*').order('dias_trabalhados', { ascending: false });
+    if (error) { box.innerHTML = '<p class="alerta-vazio">Erro ao carregar alertas.</p>'; return; }
+    if (!data.length) { box.innerHTML = '<p class="alerta-vazio">✅ Nenhum professor com 10 dias ou mais no período.</p>'; return; }
+    box.innerHTML = data.map(p => `
+        <div class="item-alerta ${p.bloqueado ? 'alerta-15' : 'alerta-10'}">
+            <div><div>${esc(p.nome)}</div>
+            <div style="font-size:11px;font-weight:normal;margin-top:2px;">${p.bloqueado ? '🚫 BLOQUEADO (15 dias)' : '⚠️ Em monitoramento'}</div></div>
+            <div style="text-align:right;"><div style="font-size:18px;">${p.dias_trabalhados}</div><div style="font-size:10px;">dias</div></div>
+        </div>`).join('');
+}
 
-window.removerTitular = async (id) => {
-    if (!confirm('Remover professor da lista? O histórico de registros é mantido.')) return;
-    const { error } = await window.supabase.from('professores').update({ ativo: false }).eq('id', id);
-    if (error) return mostrarToast(error.message, 'error');
-    carregarTitulares();
-};
+async function buscarEventuais(categoria, data) {
+    const { data: lista, error } = await window.supabase.rpc('rpc_buscar_eventuais',
+        { p_escola_id: escolaAtualId, p_categoria: categoria, p_data: data });
+    if (!error) return { lista, completo: true };
 
-// Lista de eventuais: nome + contato (o contato NÃO é gravado nos registros)
+    // Plano B: lista simples (sem contagem de dias) se a função do banco falhar
+    console.error('rpc_buscar_eventuais:', error);
+    const r = await window.supabase.from('professores')
+        .select('id, nome, telefone, professor_categorias!inner(categoria)')
+        .eq('tipo_vinculo', 'eventual').eq('ativo', true)
+        .eq('professor_categorias.categoria', categoria).order('nome');
+    return {
+        lista: (r.data || []).map(p => ({ eventual_id: p.id, nome: p.nome, telefone: p.telefone, dias_trabalhados: 0, aulas_no_dia: 0, bloqueado: false })),
+        completo: false
+    };
+}
+
 async function carregarListaEventuais() {
     const box = $('listaEventuais');
-    const { data, error } = await window.supabase.rpc('rpc_buscar_eventuais', {
-        p_escola_id: escolaAtualId, p_categoria: $('listaCategoria').value,
-        p_data: new Date().toLocaleDateString('en-CA') });
-    if (error) { box.innerHTML = '<p class="alerta-vazio">Erro ao carregar.</p>'; return; }
-    if (!data.length) { box.innerHTML = '<p class="alerta-vazio">Nenhum eventual nesta categoria.</p>'; return; }
-    box.innerHTML = data.map(p => {
+    const { lista } = await buscarEventuais($('listaCategoria').value, hojeISO());
+    if (!lista.length) { box.innerHTML = '<p class="alerta-vazio">Nenhum eventual nesta categoria.</p>'; return; }
+    box.innerHTML = lista.map(p => {
         const num = (p.telefone || '').replace(/\D/g, '');
         const tel = num ? `<a href="https://wa.me/55${num}" target="_blank">${esc(p.telefone)}</a>` : 'sem contato';
         return `<div class="item-alerta" style="background:#f7fafc;color:#2d3748;border-left:4px solid ${p.bloqueado ? '#f56565' : '#48bb78'}">
@@ -89,148 +100,165 @@ async function carregarListaEventuais() {
             <div style="text-align:right;font-size:11px;font-weight:normal">${p.bloqueado ? '🚫 bloqueado' : p.dias_trabalhados + ' dias'}</div></div>`;
     }).join('');
 }
-$('listaCategoria').addEventListener('change', carregarListaEventuais);
 
-// ========== ALERTAS ==========
-async function carregarAlertas() {
-    const container = $('listaAlertas');
-    const { data, error } = await window.supabase.from('vw_alerta_eventuais').select('*')
-        .order('dias_trabalhados', { ascending: false });
+// Preenche o select do eventual (só o nome é registrado, não o telefone)
+async function carregarEventuaisSelect() {
+    const sel = $('profEventual');
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">Carregando...</option>';
+    const { lista, completo } = await buscarEventuais($('eventualCategoria').value, $('ausenciaIni').value || hojeISO());
 
-    if (error) { container.innerHTML = '<p class="alerta-vazio">Erro ao carregar alertas.</p>'; return; }
-    if (!data.length) { container.innerHTML = '<p class="alerta-vazio">✅ Nenhum professor com 10+ dias no período.</p>'; return; }
-
-    container.innerHTML = data.map(p => `
-        <div class="item-alerta ${p.bloqueado ? 'alerta-15' : 'alerta-10'}">
-            <div>
-                <div>${esc(p.nome)}</div>
-                <div style="font-size:11px;font-weight:normal;margin-top:2px;">${p.bloqueado ? '🚫 BLOQUEADO (15 dias)' : '⚠️ Em monitoramento'}</div>
-            </div>
-            <div style="text-align:right;"><div style="font-size:18px;">${p.dias_trabalhados}</div><div style="font-size:10px;">dias</div></div>
-        </div>`).join('');
+    if (!lista.length) { sel.innerHTML = '<option value="">Nenhum eventual nesta categoria</option>'; return; }
+    sel.innerHTML = '<option value="">Selecione o eventual...</option>';
+    lista.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.eventual_id;
+        let t = p.nome;
+        if (completo) {
+            if (p.bloqueado) { t += ` 🚫 BLOQUEADO (${p.dias_trabalhados} dias)`; o.disabled = true; }
+            else {
+                t += ` — ${p.dias_trabalhados} dias no período`;
+                if (p.aulas_no_dia > 0) t += ` — ${p.aulas_no_dia} aulas nesta data`;
+                if (p.aulas_no_dia >= 10) o.disabled = true;
+            }
+        }
+        o.textContent = t;
+        sel.appendChild(o);
+    });
+    if (atual) sel.value = atual;
 }
 
-// ========== FORMULÁRIO ==========
-window.toggleBuscaEventual = function () {
-    const tipo = $('tipoSubstituto').value;
-    const mostra = { eventual: 'areaEventual', efetivo_contratado: 'areaOutros', gestor: 'areaGestor' };
-    ['areaEventual', 'areaOutros', 'areaGestor'].forEach(id => $(id).style.display = (id === mostra[tipo]) ? 'block' : 'none');
-
-    $('profEventual').required = tipo === 'eventual';
-    $('dataBuscaEventual').required = tipo === 'eventual';
-    $('profOutros').required = tipo === 'efetivo_contratado';
-    $('profOutros').disabled = tipo !== 'efetivo_contratado';
-    $('gestorNome').required = tipo === 'gestor';
-};
-
-$('ausenciaTipo').addEventListener('change', (e) => {
-    const semProf = e.target.value === 'sem_professor';
+// ========== COMPORTAMENTO DA TELA ==========
+function atualizarTela() {
+    const semProf = $('ausenciaTipo').value === 'sem_professor';
     $('divProfTitular').style.display = semProf ? 'none' : 'block';
     $('profTitular').required = !semProf;
-    if (semProf) $('profTitular').value = '';
-});
 
-$('btnBuscarEventual').addEventListener('click', async () => {
-    const dataBusca = $('dataBuscaEventual').value;
-    if (!dataBusca) return mostrarToast('Informe a data da busca.', 'warning');
+    const houve = $('houveSubstituto').value === 'sim';
+    $('blocoSubstituto').style.display = houve ? 'block' : 'none';
+    $('divJustificativa').style.display = houve ? 'none' : 'block';
+    $('justificativa').required = !houve;
 
-    const select = $('profEventual');
-    select.innerHTML = '<option value="">Buscando...</option>';
+    const [tipo] = $('tipoSubstituto').value.split('|');
+    const eventual = tipo === 'eventual';
+    $('areaEventual').style.display = eventual ? 'block' : 'none';
+    $('areaOutros').style.display = eventual ? 'none' : 'block';
+    $('profEventual').required = houve && eventual;
+    $('profOutros').required = houve && !eventual;
 
-    const { data, error } = await window.supabase.rpc('rpc_buscar_eventuais', {
-        p_escola_id: escolaAtualId, p_categoria: $('ausenciaCategoria').value, p_data: dataBusca
+    if (!eventual) {
+        const lista = pessoas.filter(p => p.tipo_vinculo === tipo);
+        $('rotuloOutros').textContent = tipo === 'gestor' ? 'Nome do Gestor:' : `Nome do Professor ${ROTULOS[tipo]}:`;
+        const atual = $('profOutros').value;
+        $('profOutros').innerHTML = '<option value="">Selecione...</option>' +
+            lista.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+        if (lista.some(p => String(p.id) === atual)) $('profOutros').value = atual;
+        if (!lista.length) $('profOutros').innerHTML = `<option value="">Nenhum cadastrado — adicione abaixo em "Professores e Gestores"</option>`;
+    }
+}
+
+function ligarEventos() {
+    ['ausenciaTipo', 'houveSubstituto', 'tipoSubstituto'].forEach(id => $(id).addEventListener('change', atualizarTela));
+    $('eventualCategoria').addEventListener('change', carregarEventuaisSelect);
+    $('listaCategoria').addEventListener('change', carregarListaEventuais);
+    $('ausenciaCategoria').addEventListener('change', () => { $('eventualCategoria').value = $('ausenciaCategoria').value; carregarEventuaisSelect(); });
+
+    $('ausenciaIni').addEventListener('change', () => {
+        if (!$('ausenciaFim').value || $('ausenciaFim').value < $('ausenciaIni').value) $('ausenciaFim').value = $('ausenciaIni').value;
+        const linhas = document.querySelectorAll('#listaDias .dia-container');
+        if (linhas.length === 1 && !linhas[0].querySelector('.dia-data').value) linhas[0].querySelector('.dia-data').value = $('ausenciaIni').value;
+        carregarEventuaisSelect();
     });
-    if (error) { mostrarToast('Erro ao buscar: ' + error.message, 'error'); select.innerHTML = '<option value="">Erro na busca</option>'; return; }
-    if (!data.length) { select.innerHTML = '<option value="">Nenhum eventual nesta categoria.</option>'; return; }
 
-    select.innerHTML = '<option value="">Selecione o Eventual...</option>';
-    data.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.eventual_id;
-        let t = p.nome;
-        if (p.bloqueado) { t += ` 🚫 BLOQUEADO (${p.dias_trabalhados} dias)`; opt.disabled = true; }
-        else {
-            t += ` — ${p.dias_trabalhados} dias no período`;
-            if (p.aulas_no_dia > 0) t += ` — ${p.aulas_no_dia} aulas nesta data`;
-            if (p.aulas_no_dia >= 10) opt.disabled = true;
-        }
-        opt.textContent = t;
-        select.appendChild(opt);
-    });
-    mostrarToast(`${data.length} eventuais encontrados.`, 'success');
-});
+    $('btnAddDia').addEventListener('click', () => adicionarDia());
+    $('btnGerarDias').addEventListener('click', gerarDias);
+    $('formTitular').addEventListener('submit', adicionarPessoa);
+    $('formRegistro').addEventListener('submit', salvarRegistro);
+}
 
-// ========== DIAS ==========
-window.adicionarDia = function (data = '', aulas = '', periodo = '') {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
+// ========== PROFESSORES / GESTORES DA ESCOLA ==========
+async function adicionarPessoa(e) {
+    e.preventDefault();
+    const { error } = await window.supabase.rpc('rpc_adicionar_professor_escola',
+        { p_nome: $('titNome').value, p_tipo: $('titTipo').value });
+    if (error) return mostrarToast(error.message, 'error');
+    e.target.reset(); mostrarToast('Cadastro adicionado!'); carregarPessoas();
+}
+
+window.removerPessoa = async (id) => {
+    if (!confirm('Remover da lista desta escola? O histórico de registros é mantido.')) return;
+    const { error } = await window.supabase.rpc('rpc_remover_professor_escola', { p_id: id });
+    if (error) return mostrarToast(error.message, 'error');
+    carregarPessoas();
+};
+
+// ========== DIAS (vários períodos no mesmo dia) ==========
+function adicionarDia(data = '', m = '', t = '', n = '') {
     const div = document.createElement('div');
     div.className = 'dia-container';
-    div.id = `dia-${id}`;
     div.innerHTML = `
-        <input type="date" class="dia-data" value="${data}" required>
-        <input type="number" class="dia-aulas" min="1" max="10" placeholder="Aulas" value="${aulas}" required>
-        <select class="dia-periodo" required>
-            <option value="">Período</option>
-            ${['Manhã', 'Tarde', 'Noite'].map(p => `<option ${p === periodo ? 'selected' : ''}>${p}</option>`).join('')}
-        </select>
-        <button type="button" class="btn-remover-dia" onclick="document.getElementById('dia-${id}').remove()">X</button>`;
+        <div><label>Data</label><input type="date" class="dia-data" value="${data}"></div>
+        <div><label>Aulas Manhã</label><input type="number" class="dia-m" min="0" max="10" value="${m}"></div>
+        <div><label>Aulas Tarde</label><input type="number" class="dia-t" min="0" max="10" value="${t}"></div>
+        <div><label>Aulas Noite</label><input type="number" class="dia-n" min="0" max="10" value="${n}"></div>
+        <button type="button" class="btn-remover-dia" title="Remover dia">X</button>`;
+    div.querySelector('.btn-remover-dia').addEventListener('click', () => div.remove());
     $('listaDias').appendChild(div);
-};
+}
 
-window.gerarDias = function () {
-    const ini = $('rangeIni').value, fim = $('rangeFim').value;
-    const aulas = $('rangeAulas').value, periodo = $('rangePeriodo').value;
-    if (!ini || !fim || !aulas || !periodo) return mostrarToast('Preencha início, fim, aulas e período.', 'warning');
+function gerarDias() {
+    const ini = $('ausenciaIni').value, fim = $('ausenciaFim').value;
+    if (!ini || !fim) return mostrarToast('Preencha primeiro as datas da ausência.', 'warning');
     if (fim < ini) return mostrarToast('A data final é anterior à inicial.', 'warning');
+    const m = $('genM').value, t = $('genT').value, n = $('genN').value;
+    if (!(+m || +t || +n)) return mostrarToast('Informe as aulas de pelo menos um período.', 'warning');
 
-    const [a, m, d] = ini.split('-').map(Number);
-    const cur = new Date(a, m - 1, d);
-    const end = new Date(...fim.split('-').map((v, i) => i === 1 ? v - 1 : +v));
-    const pular = $('rangeSemFds').checked;
-
+    const cur = new Date(ini + 'T12:00:00'), end = new Date(fim + 'T12:00:00');
+    const pular = $('genSemFds').checked;
     $('listaDias').innerHTML = '';
-    let n = 0;
-    while (cur <= end && n < 62) {
+    let qtd = 0;
+    while (cur <= end && qtd < 62) {
         const dow = cur.getDay();
-        if (!(pular && (dow === 0 || dow === 6))) {
-            const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
-            adicionarDia(iso, aulas, periodo);
-            n++;
-        }
+        if (!(pular && (dow === 0 || dow === 6))) { adicionarDia(cur.toLocaleDateString('en-CA'), m, t, n); qtd++; }
         cur.setDate(cur.getDate() + 1);
     }
-    mostrarToast(`${n} dias gerados. Ajuste feriados removendo com X.`, 'success');
-};
+    mostrarToast(`${qtd} dias gerados. Remova feriados com o X.`, 'success');
+}
 
-// ========== SALVAR (uma única chamada atômica) ==========
-$('formRegistro').addEventListener('submit', async (e) => {
+// ========== SALVAR ==========
+async function salvarRegistro(e) {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = 'Salvando...';
 
     try {
-        const dias = [...document.querySelectorAll('.dia-container')]
-            .filter(div => div.querySelector('.dia-data'))
-            .map(div => ({
-                data: div.querySelector('.dia-data').value,
-                qtd_aulas: parseInt(div.querySelector('.dia-aulas').value),
-                periodo: div.querySelector('.dia-periodo').value
-            }));
-        if (!dias.length) throw new Error('Adicione ao menos um dia.');
-        if (dias.some(d => !d.data || !d.qtd_aulas || !d.periodo)) throw new Error('Preencha todos os campos dos dias.');
-        if (new Set(dias.map(d => d.data + d.periodo)).size !== dias.length) throw new Error('Há dias repetidos no mesmo período.');
-
-        const datas = dias.map(d => d.data).sort();
         const semProf = $('ausenciaTipo').value === 'sem_professor';
-        const tipo = $('tipoSubstituto').value;
+        const houve = $('houveSubstituto').value === 'sim';
+        if ($('ausenciaFim').value < $('ausenciaIni').value) throw new Error('A data final da ausência é anterior à inicial.');
 
-        let subId = null, gNome = null, gCargo = null;
-        if (tipo === 'eventual') subId = $('profEventual').value;
-        else if (tipo === 'efetivo_contratado') subId = $('profOutros').value;
-        else { gNome = $('gestorNome').value.trim(); gCargo = $('gestorCargo').value; }
+        const [tipo, cargo] = $('tipoSubstituto').value.split('|');
+        let subId = null, dias = [];
 
-        if (tipo !== 'gestor' && !subId) throw new Error('Selecione o professor substituto.');
-        if (tipo === 'gestor' && !gNome) throw new Error('Informe o nome do gestor.');
+        if (houve) {
+            subId = tipo === 'eventual' ? $('profEventual').value : $('profOutros').value;
+            if (!subId) throw new Error('Selecione o nome do substituto.');
+
+            const datas = new Set();
+            document.querySelectorAll('#listaDias .dia-container').forEach(div => {
+                const data = div.querySelector('.dia-data').value;
+                if (!data) throw new Error('Preencha a data de todos os dias.');
+                if (datas.has(data)) throw new Error(`A data ${data.split('-').reverse().join('/')} está repetida. Use uma única linha por dia.`);
+                datas.add(data);
+                let total = 0;
+                [['Manhã', '.dia-m'], ['Tarde', '.dia-t'], ['Noite', '.dia-n']].forEach(([periodo, cls]) => {
+                    const q = parseInt(div.querySelector(cls).value) || 0;
+                    if (q > 0) { dias.push({ data, qtd_aulas: q, periodo }); total += q; }
+                });
+                if (total === 0) throw new Error('Informe as aulas de ao menos um período em cada dia.');
+                if (tipo === 'eventual' && total > 10) throw new Error('O eventual não pode dar mais de 10 aulas por dia.');
+            });
+            if (!dias.length) throw new Error('Adicione ao menos um dia.');
+        }
 
         const { error } = await window.supabase.rpc('rpc_registrar_substituicao', {
             p_escola_id: escolaAtualId,
@@ -239,15 +267,16 @@ $('formRegistro').addEventListener('submit', async (e) => {
                 sem_professor: semProf,
                 categoria: $('ausenciaCategoria').value,
                 disciplina_id: $('ausenciaDisciplina').value,
-                data_inicio: datas[0],
-                data_fim: datas[datas.length - 1],
-                qtd_aulas_total: parseInt($('ausenciaQtdAulas').value),
+                data_inicio: $('ausenciaIni').value,
+                data_fim: $('ausenciaFim').value,
+                qtd_aulas_total: $('ausenciaQtdAulas').value,
                 motivo: $('ausenciaMotivo').value
             },
-            p_tipo_substituto: tipo,
+            p_houve: houve,
+            p_justificativa: houve ? null : $('justificativa').value,
+            p_tipo_substituto: houve ? tipo : 'eventual',
             p_professor_substituto_id: subId ? parseInt(subId) : null,
-            p_gestor_nome: gNome,
-            p_gestor_cargo: gCargo,
+            p_gestor_cargo: tipo === 'gestor' ? cargo : null,
             p_dias: dias
         });
         if (error) throw new Error(error.message);
@@ -255,30 +284,14 @@ $('formRegistro').addEventListener('submit', async (e) => {
         mostrarToast('✅ Registro salvo com sucesso!', 'success');
         $('formRegistro').reset();
         $('listaDias').innerHTML = '';
-        $('profEventual').innerHTML = '<option value="">Busque os eventuais primeiro...</option>';
         adicionarDia();
-        toggleBuscaEventual();
+        atualizarTela();
         carregarAlertas();
+        carregarEventuaisSelect();
     } catch (err) {
         console.error(err);
         mostrarToast(err.message, 'error');
     } finally {
         btn.disabled = false; btn.textContent = '✅ Salvar Registro Completo';
     }
-});
-
-window.editarTitular = async (id) => {
-    const p = titulares.find(x => x.id === id);
-    const nome = prompt('Nome do professor:', p?.nome || '');
-    if (nome === null) return;
-    if (!nome.trim()) return mostrarToast('O nome não pode ficar em branco.', 'error');
-    const { error } = await window.supabase.from('professores').update({ nome: nome.trim() }).eq('id', id);
-    if (error) return mostrarToast(error.message, 'error');
-    mostrarToast('Nome atualizado!'); carregarTitulares();
-};
-
-window.alterarVinculo = async (id, tipo) => {
-    const { error } = await window.supabase.from('professores').update({ tipo_vinculo: tipo }).eq('id', id);
-    if (error) return mostrarToast(error.message, 'error');
-    mostrarToast('Vínculo atualizado!'); carregarTitulares();
-};
+}

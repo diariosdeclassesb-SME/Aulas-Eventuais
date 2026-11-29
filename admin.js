@@ -1,7 +1,10 @@
 // admin.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let escolas = [];
+const CATS = ['PEB I', 'PEB II', 'PEB III'];
+const VINCULOS = { efetivo: 'Efetivo', contratado: 'Contratado', gestor: 'Gestor' };
+
+let escolas = [], disciplinas = [];
 const cache = { eventual: [], professor: [], escola: [], motivo: [] };
 let edicao = null;
 
@@ -17,11 +20,104 @@ document.addEventListener('DOMContentLoaded', async () => {
         $('tab-' + btn.dataset.tab).classList.add('active');
     }));
 
-    await carregarEscolas();
-    carregarEventuais();
-    carregarProfessores();
-    carregarMotivos();
+    await Promise.all([carregarEscolas(), carregarDisciplinas()]);
+    renderFormsNovos();
+    carregarEventuais(); carregarProfessores(); carregarMotivos();
 });
+
+// ===== BLOCOS DE FORMULÁRIO REUTILIZÁVEIS =====
+const campo = (id, rotulo, valor = '', req = true, tipo = 'text') =>
+    `<div class="form-group"><label>${rotulo}</label><input type="${tipo}" id="${id}" value="${esc(valor)}" ${req ? 'required' : ''}></div>`;
+
+const checks = (name, itens, sel = []) => itens.map(i =>
+    `<label style="display:inline-block;margin:0 14px 6px 0;font-weight:normal;"><input type="checkbox" name="${name}" value="${i.id}" ${sel.includes(i.id) ? 'checked' : ''} style="width:auto"> ${esc(i.nome)}</label>`).join('');
+
+const marcados = (name) => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(c => +c.value);
+
+// px = prefixo dos ids ('nv' = cadastro novo, 'ed' = edição)
+function camposProf(px, eventual, item) {
+    const dSel = (item?.professor_disciplinas || []).map(d => d.disciplina_id);
+    let h = campo(px + 'Nome', 'Nome completo:', item?.nome);
+
+    if (eventual) {
+        const cSel = (item?.professor_categorias || []).map(c => c.categoria);
+        h += campo(px + 'Tel', 'Telefone / WhatsApp:', item?.telefone) +
+            `<div class="form-group"><label>Categorias em que atua:</label>${CATS.map(c =>
+                `<label style="display:inline-block;margin-right:14px;font-weight:normal;"><input type="checkbox" name="${px}Cat" value="${c}" ${cSel.includes(c) ? 'checked' : ''} style="width:auto"> ${c}</label>`).join('')}</div>`;
+    } else {
+        const eSel = (item?.professor_escolas || []).map(e => e.escola_id);
+        const sede = (item?.professor_escolas || []).find(e => e.sede)?.escola_id;
+        h += `<div class="form-group"><label>Vínculo:</label><select id="${px}Tipo">${Object.entries(VINCULOS).map(([v, t]) =>
+                `<option value="${v}" ${item?.tipo_vinculo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="form-group"><label>Escolas onde atua (marque todas):</label>${checks(px + 'Esc', escolas, eSel)}</div>
+            <div class="form-group"><label>Escola Sede (onde tem mais aulas):</label><select id="${px}Sede">
+                <option value="">Selecione...</option>${escolas.map(e =>
+                `<option value="${e.id}" ${e.id === sede ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>`;
+    }
+    h += `<div class="form-group"><label>Disciplinas:</label>${checks(px + 'Disc', disciplinas.filter(d => d.ativo || dSel.includes(d.id)), dSel)}</div>
+        <div class="form-group"><label>Observações:</label>
+        <textarea id="${px}Obs" rows="3" style="width:100%;padding:10px;border:2px solid #e2e8f0;border-radius:8px;font:inherit">${esc(item?.observacoes)}</textarea></div>`;
+    return h;
+}
+
+function renderFormsNovos() {
+    $('camposNovoEventual').innerHTML = camposProf('nv', true);
+    $('camposNovoProfessor').innerHTML = camposProf('nv', false);
+}
+
+// Salva professor/eventual + vínculos (escolas, disciplinas, categorias)
+async function salvarProf(px, eventual, id) {
+    const ok = (r) => { if (r.error) throw r.error; return r.data; };
+    const db = window.supabase;
+    const base = { nome: $(px + 'Nome').value.trim(), observacoes: $(px + 'Obs').value.trim() || null };
+    const discs = marcados(px + 'Disc');
+    let cats = [], escSel = [], sede = null;
+
+    if (eventual) {
+        cats = [...document.querySelectorAll(`input[name="${px}Cat"]:checked`)].map(c => c.value);
+        if (!cats.length) throw new Error('Selecione ao menos uma categoria.');
+        base.telefone = $(px + 'Tel').value.trim();
+        base.tipo_vinculo = 'eventual';
+    } else {
+        escSel = marcados(px + 'Esc');
+        if (!escSel.length) throw new Error('Selecione ao menos uma escola.');
+        sede = +$(px + 'Sede').value || null;
+        if (escSel.length === 1) sede = escSel[0];
+        if (!sede || !escSel.includes(sede)) throw new Error('Informe a Escola Sede entre as escolas marcadas.');
+        base.tipo_vinculo = $(px + 'Tipo').value;
+    }
+
+    if (id) ok(await db.from('professores').update(base).eq('id', id));
+    else id = ok(await db.from('professores').insert([base]).select().single()).id;
+
+    ok(await db.from('professor_disciplinas').delete().eq('professor_id', id));
+    if (discs.length) ok(await db.from('professor_disciplinas').insert(discs.map(d => ({ professor_id: id, disciplina_id: d }))));
+
+    if (eventual) {
+        ok(await db.from('professor_categorias').delete().eq('professor_id', id));
+        ok(await db.from('professor_categorias').insert(cats.map(categoria => ({ professor_id: id, categoria }))));
+    } else {
+        ok(await db.from('professor_escolas').delete().eq('professor_id', id));
+        ok(await db.from('professor_escolas').insert(escSel.map(e => ({ professor_id: id, escola_id: e, sede: e === sede }))));
+    }
+}
+
+// Excluir de verdade; se tiver histórico, oferece desativar
+window.excluir = async (id, recarregar) => {
+    if (!confirm('Excluir este cadastro definitivamente?')) return;
+    const db = window.supabase;
+    const { error } = await db.from('professores').delete().eq('id', id);
+    if (!error) { mostrarToast('Cadastro excluído.'); return recarregar(); }
+
+    if (error.code === '23503') {
+        if (!confirm('Este professor já tem registros de ausência/substituição e não pode ser apagado sem perder o histórico.\n\nDeseja apenas DESATIVAR? (ele sai das listas e o histórico é mantido)')) return;
+        const r = await db.from('professores').update({ ativo: false }).eq('id', id);
+        if (r.error) return mostrarToast(r.error.message, 'error');
+        mostrarToast('Cadastro desativado.');
+        return recarregar();
+    }
+    mostrarToast(error.message, 'error');
+};
 
 // ===== ESCOLAS =====
 async function carregarEscolas() {
@@ -29,10 +125,10 @@ async function carregarEscolas() {
     escolas = data || [];
     cache.escola = escolas;
     $('tabelaEscolas').querySelector('tbody').innerHTML = escolas.map(e =>
-        `<tr><td>${esc(e.nome)}</td><td>${esc(e.email) || '-'}</td><td>${e.id}</td><td><button class="btn-secondary" onclick="abrirEdicao('escola', ${e.id})">Editar</button></td></tr>`).join('');
-    const opts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
-    $('profEscola').innerHTML = '<option value="">Selecione...</option>' + opts;
-    $('filtroEscolaProf').innerHTML = '<option value="">Todas as escolas</option>' + opts;
+        `<tr><td>${esc(e.nome)}</td><td>${esc(e.email) || '-'}</td><td>${e.id}</td>
+        <td><button class="btn-secondary" onclick="abrirEdicao('escola', ${e.id})">Editar</button></td></tr>`).join('');
+    $('filtroEscolaProf').innerHTML = '<option value="">Todas as escolas</option>' +
+        escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 }
 
 $('formEscola').addEventListener('submit', async (e) => {
@@ -40,156 +136,134 @@ $('formEscola').addEventListener('submit', async (e) => {
     const { error } = await window.supabase.from('escolas')
         .insert([{ nome: $('escolaNome').value.trim(), email: $('escolaEmail').value.trim() || null }]);
     if (error) return mostrarToast(error.message, 'error');
-    e.target.reset(); mostrarToast('Escola cadastrada!'); carregarEscolas();
+    e.target.reset(); mostrarToast('Escola cadastrada!');
+    await carregarEscolas(); renderFormsNovos();
 });
 
-// ===== EVENTUAIS (lista geral, sem escola) =====
+// ===== DISCIPLINAS =====
+async function carregarDisciplinas() {
+    const { data } = await window.supabase.from('disciplinas').select('*').order('nome');
+    disciplinas = data || [];
+    $('tabelaDisciplinas').querySelector('tbody').innerHTML = disciplinas.map(d => `
+        <tr><td style="${d.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(d.nome)}</td>
+        <td style="text-align:right"><button class="btn-secondary" onclick="alternarDisciplina(${d.id}, ${!d.ativo})">${d.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
+}
+$('formDisciplina').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { error } = await window.supabase.from('disciplinas').insert([{ nome: $('disciplinaNome').value.trim() }]);
+    if (error) return mostrarToast(error.code === '23505' ? 'Disciplina já existe.' : error.message, 'error');
+    e.target.reset(); mostrarToast('Disciplina adicionada!');
+    await carregarDisciplinas(); renderFormsNovos();
+});
+window.alternarDisciplina = async (id, ativo) => {
+    await window.supabase.from('disciplinas').update({ ativo }).eq('id', id);
+    await carregarDisciplinas(); renderFormsNovos();
+};
+
+// ===== EVENTUAIS =====
 async function carregarEventuais() {
     const { data } = await window.supabase.from('professores')
-        .select('id, nome, telefone, professor_categorias(categoria)')
+        .select('id, nome, telefone, observacoes, professor_categorias(categoria), professor_disciplinas(disciplina_id, disciplinas(nome))')
         .eq('tipo_vinculo', 'eventual').eq('ativo', true).order('nome');
     cache.eventual = data || [];
-    $('tabelaEventuais').querySelector('tbody').innerHTML = (data || []).map(p => `
-        <tr><td>${esc(p.nome)}</td><td>${esc(p.telefone) || '-'}</td>
+    $('tabelaEventuais').querySelector('tbody').innerHTML = cache.eventual.map(p => `
+        <tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
+        <td>${esc(p.telefone) || '-'}</td>
         <td>${p.professor_categorias.map(c => c.categoria).join(', ')}</td>
-        <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button> <button class="btn-danger" onclick="desativar(${p.id}, carregarEventuais)">Desativar</button></td></tr>`).join('');
+        <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
+        <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button>
+        <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`).join('');
 }
-
 $('formEventual').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const cats = [...document.querySelectorAll('input[name="evCat"]:checked')].map(c => c.value);
-    if (!cats.length) return mostrarToast('Selecione ao menos uma categoria.', 'error');
-
-    const { data: prof, error } = await window.supabase.from('professores')
-        .insert([{ nome: $('evNome').value.trim(), telefone: $('evTel').value.trim(), tipo_vinculo: 'eventual' }])
-        .select().single();
-    if (error) return mostrarToast(error.message, 'error');
-
-    const { error: e2 } = await window.supabase.from('professor_categorias')
-        .insert(cats.map(categoria => ({ professor_id: prof.id, categoria })));
-    if (e2) return mostrarToast(e2.message, 'error');
-
-    e.target.reset(); mostrarToast('Eventual cadastrado!'); carregarEventuais();
+    try { await salvarProf('nv', true); } catch (err) { return mostrarToast(err.message, 'error'); }
+    mostrarToast('Eventual cadastrado!'); renderFormsNovos(); carregarEventuais();
 });
 
-// ===== PROFESSORES POR ESCOLA =====
+// ===== PROFESSORES E GESTORES (um cadastro, várias escolas) =====
 async function carregarProfessores() {
-    let q = window.supabase.from('professores').select('id, nome, tipo_vinculo, escolas(nome)')
-        .in('tipo_vinculo', ['efetivo', 'contratado']).eq('ativo', true).order('nome');
-    if ($('filtroEscolaProf').value) q = q.eq('escola_id', $('filtroEscolaProf').value);
-    const { data } = await q;
+    const { data } = await window.supabase.from('professores')
+        .select('id, nome, tipo_vinculo, observacoes, professor_escolas(escola_id, sede, escolas(nome)), professor_disciplinas(disciplina_id, disciplinas(nome))')
+        .in('tipo_vinculo', ['efetivo', 'contratado', 'gestor']).eq('ativo', true).order('nome');
     cache.professor = data || [];
-    $('tabelaProfessores').querySelector('tbody').innerHTML = (data || []).map(p => `
-        <tr><td>${esc(p.nome)}</td><td>${p.tipo_vinculo}</td><td>${esc(p.escolas?.nome)}</td>
-        <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button> <button class="btn-danger" onclick="desativar(${p.id}, carregarProfessores)">Remover</button></td></tr>`).join('');
+    renderProfessores();
 }
-$('filtroEscolaProf').addEventListener('change', carregarProfessores);
-
+function renderProfessores() {
+    const f = +$('filtroEscolaProf').value || null;
+    const lista = cache.professor.filter(p => !f || p.professor_escolas.some(e => e.escola_id === f));
+    $('tabelaProfessores').querySelector('tbody').innerHTML = lista.map(p => {
+        const escs = [...p.professor_escolas].sort((a, b) => b.sede - a.sede)
+            .map(e => e.sede ? `<b>★ ${esc(e.escolas?.nome)}</b>` : esc(e.escolas?.nome)).join('<br>');
+        return `<tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
+            <td>${VINCULOS[p.tipo_vinculo]}</td><td>${escs}</td>
+            <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
+            <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
+            <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></td></tr>`;
+    }).join('');
+}
+$('filtroEscolaProf').addEventListener('change', renderProfessores);
 $('formProfessor').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const { error } = await window.supabase.from('professores').insert([{
-        nome: $('profNome').value.trim(), tipo_vinculo: $('profTipo').value, escola_id: $('profEscola').value }]);
-    if (error) return mostrarToast(error.message, 'error');
-    $('profNome').value = ''; mostrarToast('Professor cadastrado!'); carregarProfessores();
+    try { await salvarProf('nv', false); } catch (err) { return mostrarToast(err.message, 'error'); }
+    mostrarToast('Professor cadastrado!'); renderFormsNovos(); carregarProfessores();
 });
-
-// Desativa (mantém o histórico dos registros)
-window.desativar = async (id, recarregar) => {
-    if (!confirm('Desativar este professor? O histórico é mantido.')) return;
-    const { error } = await window.supabase.from('professores').update({ ativo: false }).eq('id', id);
-    if (error) return mostrarToast(error.message, 'error');
-    recarregar();
-};
 
 // ===== MOTIVOS DE FALTA =====
 async function carregarMotivos() {
     const { data } = await window.supabase.from('motivos_ausencia').select('*').order('nome');
     cache.motivo = data || [];
-    $('tabelaMotivos').querySelector('tbody').innerHTML = (data || []).map(m => `
+    $('tabelaMotivos').querySelector('tbody').innerHTML = cache.motivo.map(m => `
         <tr><td style="${m.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(m.nome)}</td>
-        <td style="text-align:right"><button class="btn-secondary" onclick="abrirEdicao('motivo', ${m.id})">Editar</button> <button class="btn-secondary" onclick="alternarMotivo(${m.id}, ${!m.ativo})">${m.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
+        <td style="text-align:right"><button class="btn-secondary" onclick="abrirEdicao('motivo', ${m.id})">Editar</button>
+        <button class="btn-secondary" onclick="alternarMotivo(${m.id}, ${!m.ativo})">${m.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
 }
-
 $('formMotivo').addEventListener('submit', async (e) => {
     e.preventDefault();
     const { error } = await window.supabase.from('motivos_ausencia').insert([{ nome: $('motivoNome').value.trim() }]);
     if (error) return mostrarToast(error.code === '23505' ? 'Motivo já existe.' : error.message, 'error');
     e.target.reset(); mostrarToast('Motivo adicionado!'); carregarMotivos();
 });
-
 window.alternarMotivo = async (id, ativo) => {
     await window.supabase.from('motivos_ausencia').update({ ativo }).eq('id', id);
     carregarMotivos();
 };
 
-// ===== EDIÇÃO (janela única para todos os cadastros) =====
-const campo = (id, rotulo, valor, req = true, tipo = 'text') =>
-    `<div class="form-group"><label>${rotulo}</label><input type="${tipo}" id="${id}" value="${esc(valor)}" ${req ? 'required' : ''}></div>`;
-
+// ===== JANELA DE EDIÇÃO =====
 window.abrirEdicao = (tipo, id) => {
     const item = cache[tipo].find(x => x.id === id);
     if (!item) return;
     edicao = { tipo, id };
-    let titulo = '', html = '';
-    if (tipo === 'eventual') {
-        titulo = 'Editar Eventual';
-        const cats = item.professor_categorias.map(c => c.categoria);
-        html = campo('edNome', 'Nome completo:', item.nome) + campo('edTel', 'Telefone / WhatsApp:', item.telefone) +
-            `<div class="form-group"><label>Categorias:</label>${['PEB I', 'PEB II', 'PEB III'].map(c =>
-                `<label><input type="checkbox" name="edCat" value="${c}" ${cats.includes(c) ? 'checked' : ''}> ${c}</label>`).join(' ')}</div>`;
-    } else if (tipo === 'professor') {
-        titulo = 'Editar Professor';
-        html = campo('edNome', 'Nome completo:', item.nome) +
-            `<div class="form-group"><label>Vínculo:</label><select id="edTipo">
-                <option value="efetivo" ${item.tipo_vinculo === 'efetivo' ? 'selected' : ''}>Efetivo</option>
-                <option value="contratado" ${item.tipo_vinculo === 'contratado' ? 'selected' : ''}>Contratado</option></select></div>
-             <small style="color:#718096">Escola: ${esc(item.escolas?.nome)}. Para outra escola, cadastre o professor nela.</small>`;
-    } else if (tipo === 'escola') {
-        titulo = 'Editar Escola';
-        html = campo('edNome', 'Nome da escola:', item.nome) + campo('edEmail', 'E-mail:', item.email, false, 'email');
-    } else {
-        titulo = 'Editar Motivo';
-        html = campo('edNome', 'Motivo:', item.nome);
-    }
-    $('modalTitulo').textContent = titulo;
+    const titulos = { eventual: 'Editar Eventual', professor: 'Editar Professor / Gestor', escola: 'Editar Escola', motivo: 'Editar Motivo' };
+    let html;
+    if (tipo === 'eventual') html = camposProf('ed', true, item);
+    else if (tipo === 'professor') html = camposProf('ed', false, item);
+    else if (tipo === 'escola') html = campo('edNome', 'Nome da escola:', item.nome) + campo('edEmail', 'E-mail:', item.email, false, 'email');
+    else html = campo('edNome', 'Motivo:', item.nome);
+    $('modalTitulo').textContent = titulos[tipo];
     $('modalCampos').innerHTML = html;
     $('modalEditar').style.display = 'flex';
 };
-
 window.fecharModal = () => { $('modalEditar').style.display = 'none'; edicao = null; };
 
 $('formEditar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const { tipo, id } = edicao;
-    const nome = $('edNome').value.trim();
-    const run = async (p) => (await p).error;
     const db = window.supabase;
-    let error = null, recarregar;
-
-    if (tipo === 'eventual') {
-        const cats = [...document.querySelectorAll('input[name="edCat"]:checked')].map(c => c.value);
-        if (!cats.length) return mostrarToast('Selecione ao menos uma categoria.', 'error');
-        const atuais = cache.eventual.find(x => x.id === id).professor_categorias.map(c => c.categoria);
-        const remover = atuais.filter(c => !cats.includes(c));
-        const incluir = cats.filter(c => !atuais.includes(c));
-
-        error = await run(db.from('professores').update({ nome, telefone: $('edTel').value.trim() }).eq('id', id));
-        if (!error && remover.length) error = await run(db.from('professor_categorias').delete().eq('professor_id', id).in('categoria', remover));
-        if (!error && incluir.length) error = await run(db.from('professor_categorias').insert(incluir.map(categoria => ({ professor_id: id, categoria }))));
-        recarregar = carregarEventuais;
-    } else if (tipo === 'professor') {
-        error = await run(db.from('professores').update({ nome, tipo_vinculo: $('edTipo').value }).eq('id', id));
-        recarregar = carregarProfessores;
-    } else if (tipo === 'escola') {
-        error = await run(db.from('escolas').update({ nome, email: $('edEmail').value.trim() || null }).eq('id', id));
-        recarregar = carregarEscolas;
-    } else {
-        error = await run(db.from('motivos_ausencia').update({ nome }).eq('id', id));
-        recarregar = carregarMotivos;
+    try {
+        if (tipo === 'eventual' || tipo === 'professor') {
+            await salvarProf('ed', tipo === 'eventual', id);
+            tipo === 'eventual' ? carregarEventuais() : carregarProfessores();
+        } else {
+            const nome = $('edNome').value.trim();
+            const r = tipo === 'escola'
+                ? await db.from('escolas').update({ nome, email: $('edEmail').value.trim() || null }).eq('id', id)
+                : await db.from('motivos_ausencia').update({ nome }).eq('id', id);
+            if (r.error) throw r.error;
+            tipo === 'escola' ? (await carregarEscolas(), renderFormsNovos()) : carregarMotivos();
+        }
+    } catch (err) {
+        return mostrarToast(err.code === '23505' ? 'Já existe um cadastro com esse valor.' : err.message, 'error');
     }
-
-    if (error) return mostrarToast(error.code === '23505' ? 'Já existe um cadastro com esse valor.' : error.message, 'error');
     fecharModal();
     mostrarToast('Alterações salvas!');
-    recarregar();
 });

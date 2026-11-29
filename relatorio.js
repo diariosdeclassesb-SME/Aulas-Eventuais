@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     montarCiclos();
     const { data: ev } = await window.supabase.from('professores').select('id, nome')
-        .eq('tipo_vinculo', 'eventual').order('nome');
+        .eq('tipo_vinculo', 'eventual').eq('ativo', true).order('nome');
     $('filtroProfessor').innerHTML = '<option value="">Selecione...</option>' +
         (ev || []).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
 });
@@ -80,12 +80,22 @@ $('btnBuscar').addEventListener('click', async () => {
     const { data, error } = await q;
     if (error) return mostrarToast(error.message, 'error');
 
-    linhas = (data || []).map(d => ({
-        id: d.id, data: d.data, aulas: d.qtd_aulas, periodo: d.periodo, pago: d.pago, pago_em: d.pago_em,
+    const brutas = (data || []).map(d => ({
+        id: d.id, data: d.data, aulas: d.qtd_aulas, pago: d.pago, pago_em: d.pago_em,
         escola: d.substituicoes.escolas?.nome || '-',
         ausente: d.substituicoes.ausencias?.sem_professor ? 'Sem professor' : (d.substituicoes.ausencias?.professores?.nome || '-'),
         disciplina: d.substituicoes.ausencias?.disciplinas?.nome || '-'
     }));
+    // Soma os períodos do mesmo dia (mesma escola, professor substituído e disciplina)
+    const mapa = new Map();
+    brutas.forEach(b => {
+        const k = [b.data, b.escola, b.ausente, b.disciplina].join('|');
+        const g = mapa.get(k) || { ids: [], data: b.data, escola: b.escola, ausente: b.ausente, disciplina: b.disciplina, aulas: 0, pago: true, pago_em: null };
+        g.ids.push(b.id); g.aulas += b.aulas; g.pago = g.pago && b.pago;
+        if (b.pago_em && (!g.pago_em || b.pago_em > g.pago_em)) g.pago_em = b.pago_em;
+        mapa.set(k, g);
+    });
+    linhas = [...mapa.values()].sort((a, b) => a.data.localeCompare(b.data));
     if (!linhas.length) { $('divResultado').style.display = 'none'; return mostrarToast('Nenhum registro no período.', 'warning'); }
     renderFicha();
 });
@@ -101,10 +111,10 @@ function renderFicha() {
     $('tabelaFicha').querySelector('tbody').innerHTML = visiveis().map(l => `
         <tr>
             <td><input type="checkbox" ${l.pago ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}
-                 style="width:auto" onchange="marcar([${l.id}], this.checked, this)"></td>
+                 style="width:auto" onchange="marcar([${l.ids}], this.checked, this)"></td>
             <td>${br(l.data)}</td><td>${esc(l.escola)}</td><td>${esc(l.ausente)}</td>
-            <td>${esc(l.disciplina)}</td><td>${l.periodo}</td><td>${l.aulas}</td>
-            <td id="pg-${l.id}">${dataPagto(l)}</td>
+            <td>${esc(l.disciplina)}</td><td>${l.aulas}</td>
+            <td id="pg-${l.ids[0]}">${dataPagto(l)}</td>
         </tr>`).join('');
     atualizarTotais();
     $('divResultado').style.display = 'block';
@@ -131,13 +141,16 @@ window.marcar = async (ids, valor, el) => {
         if (el) el.checked = !valor;
         return mostrarToast(error.message, 'error');
     }
-    linhas.forEach(l => { if (ids.includes(l.id)) { l.pago = valor; l.pago_em = valor ? new Date().toISOString() : null; } });
-    ids.forEach(id => { const c = $('pg-' + id); const l = linhas.find(x => x.id === id); if (c && l) c.textContent = dataPagto(l); });
+    linhas.forEach(l => {
+        if (!l.ids.some(i => ids.includes(i))) return;
+        l.pago = valor; l.pago_em = valor ? new Date().toISOString() : null;
+        const c = $('pg-' + l.ids[0]); if (c) c.textContent = dataPagto(l);
+    });
     atualizarTotais();
 };
 
 $('btnMarcarTodos').addEventListener('click', async () => {
-    const ids = visiveis().filter(l => !l.pago).map(l => l.id);
+    const ids = visiveis().filter(l => !l.pago).flatMap(l => l.ids);
     if (!ids.length) return mostrarToast('Não há registros pendentes.', 'warning');
     if (!confirm(`Marcar ${ids.length} registro(s) como conferido(s)?`)) return;
     await marcar(ids, true);
@@ -210,8 +223,8 @@ $('btnPDF').addEventListener('click', async () => {
         [`Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
     doc.autoTable({
         startY: y, theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [102, 126, 234] },
-        head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Período', 'Aulas', 'Conf.']],
-        body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.periodo, l.aulas, l.pago ? 'Sim' : 'Não'])
+        head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Aulas', 'Conf.']],
+        body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas, l.pago ? 'Sim' : 'Não'])
     });
     const fy = doc.lastAutoTable.finalY + 12;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
@@ -224,8 +237,8 @@ $('btnPDF').addEventListener('click', async () => {
 $('btnCSV').addEventListener('click', () => {
     const nome = $('filtroProfessor').selectedOptions[0].text; const { ini, fim } = periodo();
     baixarCSV(`Relatorio_${nome.replace(/\s+/g, '_')}_${ini}_a_${fim}.csv`,
-        ['Data', 'Escola', 'Professor Substituído', 'Disciplina', 'Período', 'Aulas', 'Conferido', 'Conferido em'],
-        visiveis().map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.periodo, l.aulas, l.pago ? 'Sim' : 'Não', dataPagto(l)]));
+        ['Data', 'Escola', 'Professor Substituído', 'Disciplina', 'Aulas', 'Conferido', 'Conferido em'],
+        visiveis().map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas, l.pago ? 'Sim' : 'Não', dataPagto(l)]));
 });
 
 $('btnPDFRH').addEventListener('click', async () => {
