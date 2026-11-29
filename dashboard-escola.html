@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel da Escola - SME Santa Branca</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* Estilos específicos para a tela da escola */
+        .layout-escola { display: flex; gap: 20px; align-items: flex-start; }
+        .coluna-principal { flex: 1; }
+        .coluna-alertas { width: 350px; position: sticky; top: 20px; }
+        
+        /* Painel de Alertas */
+        .card-alertas { background: #fff; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); overflow: hidden; }
+        .card-alertas h3 { background: #2d3748; color: white; padding: 15px; font-size: 16px; margin: 0; text-align: center; }
+        .lista-alertas { max-height: 500px; overflow-y: auto; padding: 10px; }
+        .item-alerta { display: flex; justify-content: space-between; padding: 10px; margin-bottom: 8px; border-radius: 8px; font-weight: 600; font-size: 14px; }
+        
+        /* Cores dos alertas */
+        .alerta-15 { background: #fed7d7; color: #9b2c2c; border-left: 4px solid #f56565; }
+        .alerta-10 { background: #feebc8; color: #9c4221; border-left: 4px solid #ed8936; }
+        .alerta-vazio { text-align: center; color: #718096; font-size: 13px; padding: 20px 0; }
+
+        /* Lista de dias dinâmica */
+        .dia-container { background: #f7fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e2e8f0; display: flex; gap: 10px; align-items: center; }
+        .dia-container input[type="date"] { flex: 1; }
+        .dia-container input[type="number"] { width: 80px; }
+        .dia-container select { width: 120px; }
+        .btn-remover-dia { background: #f56565; color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+
+        /* Badge de aulas no dia */
+        .badge-aulas { display: inline-block; padding: 4px 8px; border-radius: 12px; font-size: 11px; margin-left: 10px; }
+        .badge-ok { background: #c6f6d5; color: #22543d; }
+        .badge-limite { background: #fed7d7; color: #9b2c2c; }
+    </style>
+</head>
+<body class="dashboard-body">
+    <header class="main-header">
+        <div class="header-content">
+            <div class="header-logo">
+                <img src="Santa_Branca_Logo.png" alt="Logo" onerror="this.style.display='none'">
+                <div>
+                    <h1>Painel da Escola</h1>
+                    <p id="escolaNome">Carregando...</p>
+                </div>
+            </div>
+            <div class="user-info">
+                <button class="btn-logout" onclick="fazerLogout()">Sair</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="layout-escola">
+            
+            <!-- COLUNA ESQUERDA: ALERTAS -->
+            <div class="coluna-alertas">
+                <div class="card-alertas">
+                    <h3>⚠️ Eventuais com 10+ Dias</h3>
+                    <div class="lista-alertas" id="listaAlertas">
+                        <p class="alerta-vazio">Carregando...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COLUNA DIREITA: FORMULÁRIO -->
+            <div class="coluna-principal">
+                <div class="card">
+                    <h2>📝 Registrar Ausência e Substituição</h2>
+                    <form id="formRegistro">
+                        
+                        <!-- Dados da Ausência -->
+                        <h3 style="font-size: 16px; color: #4a5568; margin-top: 15px; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px;">1. Dados da Ausência</h3>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group">
+                                <label>Tipo de Ausência:</label>
+                                <select id="ausenciaTipo" required>
+                                    <option value="professor">Professor Específico</option>
+                                    <option value="sem_professor">Turma sem Professor</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="divProfTitular">
+                                <label>Professor Ausente:</label>
+                                <select id="profTitular" required>
+                                    <option value="">Carregando...</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group">
+                                <label>Categoria da Turma:</label>
+                                <select id="ausenciaCategoria" required>
+                                    <option value="PEB I">PEB I</option>
+                                    <option value="PEB II">PEB II</option>
+                                    <option value="PEB III">PEB III</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Disciplina:</label>
+                                <select id="ausenciaDisciplina" required>
+                                    <option value="">Carregando...</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group">
+                                <label>Motivo:</label>
+                                <select id="ausenciaMotivo" required>
+                                    <option value="Justificada">Justificada</option>
+                                    <option value="Injustificada">Injustificada</option>
+                                    <option value="Atestado Médico">Atestado Médico</option>
+                                    <option value="S.O.L.">S.O.L.</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Qtd Total de Aulas Ausentes:</label>
+                                <input type="number" id="ausenciaQtdAulas" min="1" required>
+                            </div>
+                        </div>
+
+                        <!-- Dados do Substituto -->
+                        <h3 style="font-size: 16px; color: #4a5568; margin-top: 25px; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px;">2. Dados do Substituto</h3>
+                        
+                        <div class="form-group">
+                            <label>Tipo de Substituto:</label>
+                            <select id="tipoSubstituto" required onchange="toggleBuscaEventual()">
+                                <option value="eventual">Professor Eventual (Aulas Pagas)</option>
+                                <option value="efetivo_contratado">Efetivo / Contratado (Hora extra)</option>
+                                <option value="gestor">Gestor (Diretor, Mediador, Outro)</option>
+                            </select>
+                        </div>
+
+                        <!-- Área do Eventual -->
+                        <div id="areaEventual">
+                            <div class="form-group">
+                                <label>Buscar Professor Eventual (Na categoria):</label>
+                                <div class="busca-eventual">
+                                    <input type="date" id="dataBuscaEventual" required style="width: 150px;">
+                                    <button type="button" id="btnBuscarEventual" class="btn-secondary">🔍 Buscar Disponíveis</button>
+                                </div>
+                                <small style="color: #718096; margin-top: 5px; display: block;">A data serve para verificar quantas aulas o professor já tem neste dia.</small>
+                            </div>
+                            <div class="form-group">
+                                <select id="profEventual" required style="margin-top: 10px;">
+                                    <option value="">Busque os eventuais primeiro...</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Área do Gestor -->
+                        <div id="areaGestor" style="display: none;">
+                            <div class="form-group">
+                                <label>Nome do Gestor:</label>
+                                <input type="text" id="gestorNome">
+                            </div>
+                            <div class="form-group">
+                                <label>Cargo:</label>
+                                <select id="gestorCargo">
+                                    <option>Diretor Administrativo</option>
+                                    <option>Diretor Pedagógico</option>
+                                    <option>Mediador</option>
+                                    <option>Outro</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Área do Efetivo/Contratado -->
+                        <div id="areaOutros" style="display: none;">
+                            <div class="form-group">
+                                <label>Professor Efetivo/Contratado Substituto:</label>
+                                <select id="profOutros" disabled>
+                                    <option value="">Carregando...</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Dias de Trabalho -->
+                        <h3 style="font-size: 16px; color: #4a5568; margin-top: 25px; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px;">3. Dias e Horários</h3>
+                        
+                        <div class="dia-container" style="flex-wrap: wrap;">
+                            <small style="width:100%">Gerar vários dias de uma vez (de / até):</small>
+                            <input type="date" id="rangeIni">
+                            <input type="date" id="rangeFim">
+                            <input type="number" id="rangeAulas" min="1" max="10" placeholder="Aulas/dia">
+                            <select id="rangePeriodo"><option value="">Período</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select>
+                            <label style="white-space:nowrap;margin:0"><input type="checkbox" id="rangeSemFds" checked style="width:auto"> Pular sáb/dom</label>
+                            <button type="button" class="btn-secondary" onclick="gerarDias()">Gerar dias</button>
+                        </div>
+                        <div id="listaDias">
+                            <!-- Os dias serão inseridos aqui via JS -->
+                        </div>
+                        <button type="button" class="btn-secondary" onclick="adicionarDia()" style="margin-bottom: 20px;">+ Adicionar Dia</button>
+
+                        <br><br>
+                        <button type="submit" class="btn-primary" style="width: 100%; font-size: 18px; padding: 15px;">✅ Salvar Registro Completo</button>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="supabase-client.js"></script>
+    <script src="auth.js"></script>
+    <script src="escola.js"></script>
+</body>
+</html>

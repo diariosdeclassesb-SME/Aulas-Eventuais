@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Sistema de Controle de Professores Eventuais</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Carrega o Supabase SDK primeiro -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="login-body">
+    <div class="login-container">
+        <div class="login-box">
+            <div class="login-header">
+                <div class="login-logo">
+                    <span class="logo-icon">📚</span>
+                </div>
+                <h2>Sistema de Controle</h2>
+                <p>Professores Eventuais - SME Santa Branca</p>
+            </div>
+            
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>📧 E-mail</label>
+                    <input type="email" id="email" placeholder="seu@email.com" required class="login-input">
+                </div>
+                
+                <div class="form-group">
+                    <label>🔒 Senha</label>
+                    <input type="password" id="senha" placeholder="••••••••" required class="login-input">
+                </div>
+                
+                <button type="submit" class="btn-login">Entrar no Sistema</button>
+            </form>
+            
+            <div class="login-footer">
+                <p>Sistema exclusivo para uso da SME</p>
+                <p class="text-small">Secretaria Municipal de Educação - Santa Branca</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Carrega os scripts na ordem correta -->
+    <script src="supabase-client.js"></script>
+    <script src="auth.js"></script>
+</body>
+</html>

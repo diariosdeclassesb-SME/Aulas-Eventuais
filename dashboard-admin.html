@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - SME Santa Branca</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="dashboard-body">
+    <header class="main-header">
+        <div class="header-content">
+            <div class="header-logo">
+                <img src="Santa_Branca_Logo.png" alt="Logo" onerror="this.style.display='none'">
+                <h1>Painel Administrativo</h1>
+            </div>
+            <div class="user-info">
+                <button class="btn-secondary" onclick="location.href='relatorio.html'">📄 Relatórios</button>
+                <button class="btn-logout" onclick="fazerLogout()">Sair</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="eventuais">🧑‍🏫 Eventuais</button>
+            <button class="tab-btn" data-tab="professores">👩‍🏫 Professores por Escola</button>
+            <button class="tab-btn" data-tab="escolas">🏫 Escolas</button>
+            <button class="tab-btn" data-tab="motivos">📝 Motivos de Falta</button>
+        </div>
+
+        <!-- Eventuais -->
+        <div id="tab-eventuais" class="tab-content active">
+            <div class="card">
+                <h2>➕ Novo Professor Eventual</h2>
+                <form id="formEventual">
+                    <div class="form-group"><label>Nome completo:</label><input type="text" id="evNome" required></div>
+                    <div class="form-group"><label>Telefone / WhatsApp:</label><input type="text" id="evTel" placeholder="(12) 99999-9999" required></div>
+                    <div class="form-group">
+                        <label>Categorias em que atua:</label>
+                        <label><input type="checkbox" name="evCat" value="PEB I"> PEB I</label>
+                        <label><input type="checkbox" name="evCat" value="PEB II"> PEB II</label>
+                        <label><input type="checkbox" name="evCat" value="PEB III"> PEB III</label>
+                    </div>
+                    <button type="submit" class="btn-primary">Cadastrar</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>📋 Lista de Eventuais</h2>
+                <div class="table-container"><table class="data-table" id="tabelaEventuais">
+                    <thead><tr><th>Nome</th><th>Contato</th><th>Categorias</th><th></th></tr></thead><tbody></tbody>
+                </table></div>
+            </div>
+        </div>
+
+        <!-- Professores por escola -->
+        <div id="tab-professores" class="tab-content">
+            <div class="card">
+                <h2>➕ Novo Professor / Gestor da Escola</h2>
+                <form id="formProfessor">
+                    <div class="form-group"><label>Escola:</label><select id="profEscola" class="select-escola" required></select></div>
+                    <div class="form-group"><label>Nome completo:</label><input type="text" id="profNome" required></div>
+                    <div class="form-group">
+                        <label>Vínculo:</label>
+                        <select id="profTipo"><option value="efetivo">Efetivo</option><option value="contratado">Contratado</option></select>
+                    </div>
+                    <button type="submit" class="btn-primary">Cadastrar</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>📋 Professores</h2>
+                <div class="form-group"><select id="filtroEscolaProf" class="select-escola"></select></div>
+                <div class="table-container"><table class="data-table" id="tabelaProfessores">
+                    <thead><tr><th>Nome</th><th>Vínculo</th><th>Escola</th><th></th></tr></thead><tbody></tbody>
+                </table></div>
+            </div>
+        </div>
+
+        <!-- Escolas -->
+        <div id="tab-escolas" class="tab-content">
+            <div class="card">
+                <h2>➕ Nova Escola</h2>
+                <form id="formEscola">
+                    <div class="form-group"><label>Nome da Escola:</label><input type="text" id="escolaNome" required></div>
+                    <div class="form-group"><label>E-mail:</label><input type="email" id="escolaEmail"></div>
+                    <button type="submit" class="btn-primary">Cadastrar</button>
+                </form>
+                <small style="color:#718096">O login da escola é criado no Supabase (Authentication → Users) e ligado à escola na tabela <b>perfis</b>.</small>
+            </div>
+            <div class="card">
+                <h2>📋 Escolas</h2>
+                <table class="data-table" id="tabelaEscolas">
+                    <thead><tr><th>Nome</th><th>E-mail</th><th>ID</th></tr></thead><tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Motivos -->
+        <div id="tab-motivos" class="tab-content">
+            <div class="card">
+                <h2>➕ Novo Motivo de Falta</h2>
+                <form id="formMotivo" style="display:flex;gap:10px;">
+                    <input type="text" id="motivoNome" placeholder="Ex.: Doação de Sangue" required>
+                    <button type="submit" class="btn-primary">Adicionar</button>
+                </form>
+            </div>
+            <div class="card">
+                <h2>📋 Motivos</h2>
+                <table class="data-table" id="tabelaMotivos"><tbody></tbody></table>
+            </div>
+        </div>
+    </div>
+
+    <script src="supabase-client.js"></script>
+    <script src="auth.js"></script>
+    <script src="admin.js"></script>
+</body>
+</html>
