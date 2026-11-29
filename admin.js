@@ -62,7 +62,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     await etapa('eventuais', carregarEventuais);
     await etapa('professores', carregarProfessores);
     await etapa('motivos', carregarMotivos);
-    diagnostico();
 });
 
 // ===== BLOCOS DE FORMULÁRIO REUTILIZÁVEIS =====
@@ -329,10 +328,6 @@ function banner() {
 function erroTela(nome, e) {
     console.error(nome, e);
     banner().insertAdjacentHTML('beforeend', `<div style="color:#c53030;font-weight:600;">⚠️ Erro em ${esc(nome)}: ${esc(e?.message || e)}</div>`);
-}
-function diagnostico() {
-    banner().insertAdjacentHTML('beforeend',
-        `Admin v6 — Escolas: ${escolas.length} | Disciplinas: ${disciplinas.length} | Eventuais: ${cache.eventual.length} | Professores/Gestores: ${cache.professor.length}`);
 }
 
 // ===== LOGIN DAS ESCOLAS (Edge Function "gerenciar-login") =====
