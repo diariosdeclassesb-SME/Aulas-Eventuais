@@ -114,7 +114,13 @@ async function buscarEventuais(categoria, data) {
 // Lista de eventuais: nome e contato, com busca (cresce sem ocupar a tela)
 let listaEventuaisCache = [];
 async function carregarListaEventuais() {
-    const { lista } = await buscarEventuais($('listaCategoria').value, hojeISO());
+    const cat = $('listaCategoria').value;
+    $('areaListaEventuais').style.display = cat ? 'block' : 'none';
+    $('contaEventuais').textContent = '';
+    if (!cat) { listaEventuaisCache = []; return; }   // a lista só aparece depois de escolher a categoria
+    $('buscaEventual').value = '';
+    $('listaEventuais').innerHTML = '<p class="alerta-vazio">Carregando...</p>';
+    const { lista } = await buscarEventuais(cat, hojeISO());
     listaEventuaisCache = lista;
     renderListaEventuais();
 }

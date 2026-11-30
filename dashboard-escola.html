@@ -63,17 +63,20 @@
                     <div class="lista-alertas" id="listaAlertas"><p class="alerta-vazio">Carregando...</p></div>
                 </div>
 
-                <details class="card-alertas" style="margin-top: 20px;" open>
-                    <summary style="background:#2d3748;color:#fff;padding:15px;font-size:16px;font-weight:600;text-align:center;cursor:pointer;list-style:none;">
-                        📞 Lista de Eventuais <span id="contaEventuais" style="font-weight:normal;font-size:13px;opacity:.8;"></span>
-                    </summary>
-                    <div style="padding:10px 10px 0;display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">
-                        <select id="listaCategoria"><option>PEB I</option><option>PEB II</option><option>PEB III</option></select>
-                        <input type="text" id="buscaEventual" placeholder="🔍 Buscar nome...">
+                <div class="card-alertas" style="margin-top: 20px;">
+                    <h3>📞 Lista de Eventuais <span id="contaEventuais" style="font-weight:normal;font-size:13px;opacity:.8;"></span></h3>
+                    <div style="padding: 10px;">
+                        <select id="listaCategoria">
+                            <option value="">Selecione a categoria para ver a lista...</option>
+                            <option>PEB I</option><option>PEB II</option><option>PEB III</option>
+                        </select>
                     </div>
-                    <small style="display:block;padding:8px 12px 0;color:#718096;font-size:11px;">Chame seguindo a ordem de classificação (1º, 2º...). 🚫 = bloqueado (15 dias).</small>
-                    <div class="lista-alertas" id="listaEventuais" style="max-height:340px;padding:6px 0 0;"></div>
-                </details>
+                    <div id="areaListaEventuais" style="display:none;">
+                        <div style="padding: 0 10px;"><input type="text" id="buscaEventual" placeholder="🔍 Buscar nome..."></div>
+                        <small style="display:block;padding:8px 12px 0;color:#718096;font-size:11px;">Chame seguindo a ordem de classificação (1º, 2º...). 🚫 = bloqueado (15 dias).</small>
+                        <div class="lista-alertas" id="listaEventuais" style="max-height:340px;padding:6px 0 0;"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- COLUNA DIREITA -->
