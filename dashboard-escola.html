@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Painel da Escola - SME Santa Branca</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=7">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         .layout-escola { display: flex; gap: 20px; align-items: flex-start; }
@@ -71,6 +71,7 @@
                         <select id="listaCategoria"><option>PEB I</option><option>PEB II</option><option>PEB III</option></select>
                         <input type="text" id="buscaEventual" placeholder="🔍 Buscar nome...">
                     </div>
+                    <small style="display:block;padding:8px 12px 0;color:#718096;font-size:11px;">Chame seguindo a ordem de classificação (1º, 2º...). 🚫 = bloqueado (15 dias).</small>
                     <div class="lista-alertas" id="listaEventuais" style="max-height:340px;padding:6px 0 0;"></div>
                 </details>
             </div>
@@ -205,8 +206,8 @@
         </div>
     </div>
 
-    <script src="supabase-client.js"></script>
-    <script src="auth.js"></script>
-    <script src="escola.js"></script>
+    <script src="supabase-client.js?v=7"></script>
+    <script src="auth.js?v=7"></script>
+    <script src="escola.js?v=7"></script>
 </body>
 </html>

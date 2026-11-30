@@ -26,7 +26,7 @@ async function carregarProfs(tipos) {
         return r.data || [];
     };
     const [cats, escs, discs] = await Promise.all([
-        rel('professor_categorias', 'professor_id, categoria'),
+        rel('professor_categorias', 'professor_id, categoria, classificacao'),
         rel('professor_escolas', 'professor_id, escola_id, sede'),
         rel('professor_disciplinas', 'professor_id, disciplina_id')]);
     return profs.map(p => ({
@@ -81,9 +81,10 @@ function camposProf(px, eventual, item) {
 
     if (eventual) {
         const cSel = (item?.professor_categorias || []).map(c => c.categoria);
+        const cls = Object.fromEntries((item?.professor_categorias || []).map(c => [c.categoria, c.classificacao]));
         h += campo(px + 'Tel', 'Telefone / WhatsApp:', item?.telefone) +
-            `<div class="form-group"><label>Categorias em que atua:</label>${CATS.map(c =>
-                `<label style="display:inline-block;margin-right:14px;font-weight:normal;"><input type="checkbox" name="${px}Cat" value="${c}" ${cSel.includes(c) ? 'checked' : ''} style="width:auto"> ${c}</label>`).join('')}</div>`;
+            `<div class="form-group"><label>Categorias em que atua (e posição na classificação):</label>${CATS.map(c =>
+                `<label style="display:inline-block;margin-right:14px;font-weight:normal;"><input type="checkbox" name="${px}Cat" value="${c}" ${cSel.includes(c) ? 'checked' : ''} style="width:auto"> ${c}</label> <input type="number" min="1" id="${px}Class${CATS.indexOf(c)}" value="${cls[c] ?? ''}" placeholder="posição" title="Posição na lista de classificação" style="width:95px;padding:4px 8px;margin:0 14px 6px 0">`).join('')}</div>`;
     } else {
         const eSel = (item?.professor_escolas || []).map(e => e.escola_id);
         const sede = (item?.professor_escolas || []).find(e => e.sede)?.escola_id;
@@ -137,7 +138,9 @@ async function salvarProf(px, eventual, id) {
 
     if (eventual) {
         ok(await db.from('professor_categorias').delete().eq('professor_id', id));
-        ok(await db.from('professor_categorias').insert(cats.map(categoria => ({ professor_id: id, categoria }))));
+        ok(await db.from('professor_categorias').insert(cats.map(categoria => ({
+            professor_id: id, categoria,
+            classificacao: parseInt($(px + 'Class' + CATS.indexOf(categoria)).value) || null }))));
     } else {
         ok(await db.from('professor_escolas').delete().eq('professor_id', id));
         ok(await db.from('professor_escolas').insert(escSel.map(e => ({ professor_id: id, escola_id: e, sede: e === sede }))));
@@ -218,7 +221,7 @@ async function carregarEventuais() {
     $('tabelaEventuais').querySelector('tbody').innerHTML = cache.eventual.map(p => `
         <tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
         <td>${esc(p.telefone) || '-'}</td>
-        <td>${p.professor_categorias.map(c => c.categoria).join(', ')}</td>
+        <td>${p.professor_categorias.map(c => c.classificacao ? `${c.categoria} (${c.classificacao}º)` : c.categoria).join(', ')}</td>
         <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
         <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button>
         <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`).join('');

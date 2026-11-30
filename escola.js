@@ -95,10 +95,19 @@ const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 // Busca os eventuais. Se a função do banco falhar, usa a lista de alertas (10+ dias) para marcar os bloqueados.
 async function buscarEventuais(categoria, data) {
     const r = await buscarEventuaisBase(categoria, data);
-    if (r.completo || cicloIni(data) !== cicloIni(hojeISO())) return r;
-    const { data: al } = await window.supabase.from('vw_alerta_eventuais').select('id, dias_trabalhados, bloqueado');
-    const mapa = Object.fromEntries((al || []).map(a => [a.id, a]));
-    r.lista.forEach(p => { const a = mapa[p.eventual_id]; if (a) { p.dias_trabalhados = a.dias_trabalhados; p.bloqueado = a.bloqueado; } });
+
+    // Plano B: se a função do banco falhou, marca os bloqueados pela lista de alertas
+    if (!r.completo && cicloIni(data) === cicloIni(hojeISO())) {
+        const { data: al } = await window.supabase.from('vw_alerta_eventuais').select('id, dias_trabalhados, bloqueado');
+        const mapa = Object.fromEntries((al || []).map(a => [a.id, a]));
+        r.lista.forEach(p => { const a = mapa[p.eventual_id]; if (a) { p.dias_trabalhados = a.dias_trabalhados; p.bloqueado = a.bloqueado; } });
+    }
+
+    // Ordem de classificação definida pela SME (sem classificação: no fim, em ordem alfabética)
+    const { data: cl } = await window.supabase.from('professor_categorias').select('professor_id, classificacao').eq('categoria', categoria);
+    const pos = Object.fromEntries((cl || []).map(c => [c.professor_id, c.classificacao]));
+    r.lista.forEach(p => { p.classificacao = pos[p.eventual_id] ?? null; });
+    r.lista.sort((a, b) => (a.classificacao ?? 1e9) - (b.classificacao ?? 1e9) || a.nome.localeCompare(b.nome, 'pt-BR'));
     return r;
 }
 
@@ -119,7 +128,7 @@ function renderListaEventuais() {
     box.innerHTML = lista.map(p => {
         const num = (p.telefone || '').replace(/\D/g, '');
         const tel = num ? `<a class="ev-tel" href="https://wa.me/55${num}" target="_blank">${esc(p.telefone)}</a>` : '<span class="ev-tel" style="color:#a0aec0">sem contato</span>';
-        return `<div class="ev-item"><div class="ev-nome">${esc(p.nome)}${p.bloqueado ? ' <span title="Bloqueado: 15 dias no período">🚫</span>' : ''}</div>${tel}</div>`;
+        return `<div class="ev-item"><div class="ev-nome">${p.classificacao ? `<span style="color:#667eea">${p.classificacao}º</span> ` : ''}${esc(p.nome)}${p.bloqueado ? ' <span title="Bloqueado: 15 dias no período">🚫</span>' : ''}</div>${tel}</div>`;
     }).join('');
 }
 
@@ -135,7 +144,7 @@ async function carregarEventuaisSelect() {
     lista.forEach(p => {
         const o = document.createElement('option');
         o.value = p.eventual_id;
-        let t = p.nome;
+        let t = (p.classificacao ? `${p.classificacao}º — ` : '') + p.nome;
         if (p.bloqueado) { t += ` 🚫 BLOQUEADO (${p.dias_trabalhados} dias)`; o.disabled = true; }
         else {
             if (p.dias_trabalhados >= 10) t += ` — ${p.dias_trabalhados} dias no período`;

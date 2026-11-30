@@ -5,6 +5,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const br = (s) => s ? s.split('-').reverse().join('/') : '-';
 
 let isAdmin = false;
+let escolaNomeUsuario = '';
 let linhas = [];   // registros da ficha carregados
 let resumoRH = []; // lista geral
 
@@ -13,6 +14,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!user) return;
     const perfil = await obterPerfil(user.id);
     isAdmin = perfil?.tipo === 'admin';
+    if (!isAdmin && perfil?.escola_id) {
+        const { data: esc1 } = await window.supabase.from('escolas').select('nome').eq('id', perfil.escola_id).single();
+        escolaNomeUsuario = esc1?.nome || '';
+    }
 
     $('btnVoltar').onclick = () => window.location.href = isAdmin ? 'dashboard-admin.html' : 'dashboard-escola.html';
 
@@ -225,11 +230,11 @@ $('btnPDF').addEventListener('click', async () => {
     const nome = $('filtroProfessor').selectedOptions[0].text;
     const { ini, fim } = periodo(); const t = totaisFicha(lista);
     const { doc, y } = await novoPDF('RELATÓRIO DE AULAS EVENTUAIS',
-        [`Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
+        [...(escolaPDF() ? [`Escola: ${escolaPDF()}`] : []), `Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
     doc.autoTable({
         startY: y, theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [102, 126, 234] },
-        head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Aulas', 'Conf.']],
-        body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas, l.pago ? 'Sim' : 'Não'])
+        head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Aulas']],
+        body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas])
     });
     const fy = doc.lastAutoTable.finalY + 12;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
@@ -283,3 +288,9 @@ window.estornar = async (ids) => {
     renderFicha();
     mostrarToast('Conferência estornada e registrada no histórico.', 'warning');
 };
+
+// Nome da escola que aparece no cabeçalho do PDF (escola logada, ou a escola filtrada pelo admin)
+function escolaPDF() {
+    if (!isAdmin) return escolaNomeUsuario;
+    return $('filtroEscola').value ? $('filtroEscola').selectedOptions[0].text : '';
+}
