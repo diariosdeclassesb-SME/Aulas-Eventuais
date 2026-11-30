@@ -72,6 +72,10 @@
                 <div class="card">
                     <h2>📝 Registrar Ausência e Substituição</h2>
                     <form id="formRegistro">
+                        <div id="avisoEdicao" style="display:none;background:#fefcbf;border:1px solid #ecc94b;border-radius:8px;padding:12px;margin-bottom:15px;">
+                            ✏️ <b>Editando um registro.</b> Confira os dados e salve; o registro anterior fica guardado no histórico.
+                            <button type="button" class="btn-secondary" id="btnCancelarEdicao" style="margin-left:10px;padding:6px 12px;">Cancelar edição</button>
+                        </div>
 
                         <h3 class="secao" style="margin-top:15px">1. Dados da Ausência</h3>
                         <div class="grid2">
@@ -179,6 +183,15 @@
                         <br>
                         <button type="submit" class="btn-primary" style="width:100%;font-size:18px;padding:15px;">✅ Salvar Registro Completo</button>
                     </form>
+                </div>
+
+                <div class="card">
+                    <h2>🗂 Meus Registros Recentes</h2>
+                    <small style="color:#718096;display:block;margin-bottom:10px;">Mostra os 40 mais recentes. Registros já conferidos pela SME (🔒) não podem ser alterados.</small>
+                    <div class="table-container"><table class="data-table" id="tabelaRegistros">
+                        <thead><tr><th>Período</th><th>Prof. ausente</th><th>Motivo</th><th>Substituto</th><th>Aulas</th><th>Situação</th><th></th></tr></thead>
+                        <tbody></tbody>
+                    </table></div>
                 </div>
             </div>
         </div>

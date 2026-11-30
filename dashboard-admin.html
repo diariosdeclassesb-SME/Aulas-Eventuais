@@ -24,14 +24,43 @@
 
     <div class="container">
         <div class="tabs">
-            <button class="tab-btn active" data-tab="eventuais">🧑‍🏫 Eventuais</button>
+            <button class="tab-btn active" data-tab="painel">📊 Painel do Ciclo</button>
+            <button class="tab-btn" data-tab="registros">🗂 Registros</button>
+            <button class="tab-btn" data-tab="eventuais">🧑‍🏫 Eventuais</button>
             <button class="tab-btn" data-tab="professores">👩‍🏫 Professores e Gestores</button>
             <button class="tab-btn" data-tab="escolas">🏫 Escolas</button>
             <button class="tab-btn" data-tab="motivos">📝 Motivos e Disciplinas</button>
+            <button class="tab-btn" data-tab="historico">📜 Histórico</button>
+            <button class="tab-btn" data-tab="backup">💾 Backup</button>
+        </div>
+
+        <!-- Painel do ciclo -->
+        <div id="tab-painel" class="tab-content active">
+            <div class="card">
+                <h2>📊 Painel do Ciclo</h2>
+                <div class="form-group"><label>Ciclo de pagamento (20 a 19):</label><select id="selCicloPainel"></select></div>
+                <div id="painelConteudo">Carregando...</div>
+            </div>
+        </div>
+
+        <!-- Registros -->
+        <div id="tab-registros" class="tab-content">
+            <div class="card">
+                <h2>🗂 Registros de Ausência e Substituição</h2>
+                <div style="display:grid;grid-template-columns:2fr 2fr 1.2fr;gap:15px;">
+                    <div class="form-group"><label>Ciclo:</label><select id="selCicloReg"></select></div>
+                    <div class="form-group"><label>Escola:</label><select id="selEscolaReg"></select></div>
+                    <div class="form-group"><label>&nbsp;</label><label style="font-weight:normal"><input type="checkbox" id="chkCancelados" style="width:auto"> Incluir cancelados</label></div>
+                </div>
+                <div class="table-container"><table class="data-table" id="tabelaRegistrosAdmin">
+                    <thead><tr><th>Período</th><th>Escola</th><th>Prof. ausente</th><th>Motivo</th><th>Substituto</th><th>Aulas</th><th>Situação</th><th></th></tr></thead><tbody></tbody>
+                </table></div>
+                <small style="color:#718096;display:block;margin-top:10px;">Para corrigir um registro, a escola usa "Editar" no painel dela. O administrador pode cancelar. Registros com aulas conferidas (🔒) são travados.</small>
+            </div>
         </div>
 
         <!-- Eventuais -->
-        <div id="tab-eventuais" class="tab-content active">
+        <div id="tab-eventuais" class="tab-content">
             <div class="card">
                 <h2>➕ Novo Professor Eventual</h2>
                 <form id="formEventual">
@@ -101,6 +130,30 @@
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
                 <table class="data-table" id="tabelaDisciplinas" style="margin-top:15px"><tbody></tbody></table>
+            </div>
+        </div>
+        <!-- Histórico -->
+        <div id="tab-historico" class="tab-content">
+            <div class="card">
+                <h2>📜 Histórico de Alterações</h2>
+                <small style="color:#718096;display:block;margin-bottom:10px;">Edições, cancelamentos e estornos de conferência (últimos 200).</small>
+                <div class="table-container"><table class="data-table" id="tabelaHistorico">
+                    <thead><tr><th>Quando</th><th>Ação</th><th>Escola</th><th>Quem</th><th>Motivo</th><th>Resumo</th></tr></thead><tbody></tbody>
+                </table></div>
+            </div>
+        </div>
+
+        <!-- Backup -->
+        <div id="tab-backup" class="tab-content">
+            <div class="card">
+                <h2>💾 Backup dos Dados</h2>
+                <p style="margin-bottom:15px;color:#4a5568;">Baixe uma cópia de segurança sempre que fechar um ciclo (e antes de qualquer alteração grande).</p>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button class="btn-primary" id="btnBackupJson">⬇️ Backup completo (JSON)</button>
+                    <button class="btn-secondary" id="btnBackupCsv">📊 Planilha de todos os registros (CSV)</button>
+                </div>
+                <div id="backupStatus" style="margin-top:15px;color:#718096;font-size:14px;"></div>
+                <small style="color:#718096;display:block;margin-top:15px;">⚠️ O arquivo contém nomes e telefones. Guarde em local seguro e não envie por canais públicos. Os logins (e-mails e senhas) não fazem parte do backup.</small>
             </div>
         </div>
     </div>

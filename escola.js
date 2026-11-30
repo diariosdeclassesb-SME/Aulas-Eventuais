@@ -1,6 +1,7 @@
 // escola.js
 let escolaAtualId = null;
 let pessoas = []; // professores e gestores desta escola
+let editandoId = null; // id do registro em edição
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,7 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     adicionarDia();
     atualizarTela();
 
-    await Promise.all([carregarDadosBase(), carregarAlertas(), carregarListaEventuais(), carregarEventuaisSelect()]);
+    await Promise.all([carregarDadosBase(), carregarAlertas(), carregarListaEventuais(), carregarEventuaisSelect(), carregarRegistros()]);
 });
 
 // ========== DADOS BASE ==========
@@ -170,6 +171,7 @@ function ligarEventos() {
 
     $('btnAddDia').addEventListener('click', () => adicionarDia());
     $('btnGerarDias').addEventListener('click', gerarDias);
+    $('btnCancelarEdicao').addEventListener('click', () => sairEdicao(true));
     $('formRegistro').addEventListener('submit', salvarRegistro);
 }
 
@@ -256,7 +258,7 @@ async function salvarRegistro(e) {
             if (!dias.length) throw new Error('Adicione ao menos um dia.');
         }
 
-        const { error } = await window.supabase.rpc('rpc_registrar_substituicao', {
+        const params = {
             p_escola_id: escolaAtualId,
             p_ausencia: {
                 professor_titular_id: semProf ? '' : $('profTitular').value,
@@ -266,7 +268,8 @@ async function salvarRegistro(e) {
                 data_inicio: $('ausenciaIni').value,
                 data_fim: $('ausenciaFim').value,
                 qtd_aulas_total: $('ausenciaQtdAulas').value,
-                motivo: $('ausenciaMotivo').value
+                motivo: $('ausenciaMotivo').value,
+                categoria_eventual: (houve && tipo === 'eventual') ? $('eventualCategoria').value : ''
             },
             p_houve: houve,
             p_justificativa: houve ? null : $('justificativa').value,
@@ -274,10 +277,15 @@ async function salvarRegistro(e) {
             p_professor_substituto_id: subId ? parseInt(subId) : null,
             p_gestor_cargo: tipo === 'gestor' ? cargo : null,
             p_dias: dias
-        });
+        };
+        const { error } = editandoId
+            ? await window.supabase.rpc('rpc_editar_registro', { p_ausencia_id: editandoId, ...params })
+            : await window.supabase.rpc('rpc_registrar_substituicao', params);
         if (error) throw new Error(error.message);
 
-        mostrarToast('✅ Registro salvo com sucesso!', 'success');
+        mostrarToast(editandoId ? '✅ Registro atualizado!' : '✅ Registro salvo com sucesso!', 'success');
+        sairEdicao(false);
+        carregarRegistros();
         $('formRegistro').reset();
         $('listaDias').innerHTML = '';
         adicionarDia();
@@ -288,6 +296,115 @@ async function salvarRegistro(e) {
         console.error(err);
         mostrarToast(err.message, 'error');
     } finally {
-        btn.disabled = false; btn.textContent = '✅ Salvar Registro Completo';
+        btn.disabled = false; btn.textContent = editandoId ? '💾 Salvar alterações' : '✅ Salvar Registro Completo';
     }
 }
+
+
+// ========== MEUS REGISTROS: EDITAR E CANCELAR ==========
+const brData = (d) => d ? d.split('-').reverse().join('/') : '-';
+
+async function carregarRegistros() {
+    const tbody = $('tabelaRegistros').querySelector('tbody');
+    const { data, error } = await window.supabase.from('ausencias').select(`
+        id, data_inicio, data_fim, motivo, houve_substituto, sem_professor,
+        professores:professor_titular_id(nome),
+        substituicoes(tipo_substituto, gestor_cargo, professores:professor_substituto_id(nome), substituicoes_dias(qtd_aulas, pago))`)
+        .eq('escola_id', escolaAtualId).eq('cancelado', false)
+        .order('data_inicio', { ascending: false }).limit(40);
+
+    if (error) { tbody.innerHTML = `<tr><td colspan="7" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="7">Nenhum registro ainda.</td></tr>'; return; }
+
+    tbody.innerHTML = data.map(a => {
+        const sub = a.substituicoes?.[0];
+        const dias = sub?.substituicoes_dias || [];
+        const aulas = dias.reduce((t, d) => t + d.qtd_aulas, 0);
+        const pagos = dias.filter(d => d.pago).length;
+        const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
+            : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
+        const per = a.data_inicio === a.data_fim ? brData(a.data_inicio) : `${brData(a.data_inicio)} a ${brData(a.data_fim)}`;
+        const acoes = pagos
+            ? '<span title="Já conferido pela SME">🔒</span>'
+            : `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${a.id})">Editar</button>
+               <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id})">Cancelar</button>`;
+        return `<tr><td>${per}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
+            <td>${esc(a.motivo)}</td><td>${quem}</td><td>${aulas || '-'}</td>
+            <td>${pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—'}</td>
+            <td style="white-space:nowrap">${acoes}</td></tr>`;
+    }).join('');
+}
+
+window.cancelarRegistro = async (id) => {
+    const motivo = prompt('Motivo do cancelamento (obrigatório):');
+    if (motivo === null) return;
+    if (!motivo.trim()) return mostrarToast('Informe o motivo do cancelamento.', 'error');
+    const { error } = await window.supabase.rpc('rpc_cancelar_registro', { p_ausencia_id: id, p_motivo: motivo.trim() });
+    if (error) return mostrarToast(error.message, 'error');
+    if (editandoId === id) sairEdicao(true);
+    mostrarToast('Registro cancelado.', 'warning');
+    carregarRegistros(); carregarAlertas(); carregarEventuaisSelect();
+};
+
+function sairEdicao(reset = true) {
+    editandoId = null;
+    $('avisoEdicao').style.display = 'none';
+    document.querySelector('#formRegistro button[type="submit"]').textContent = '✅ Salvar Registro Completo';
+    if (reset) {
+        $('formRegistro').reset();
+        $('listaDias').innerHTML = '';
+        adicionarDia();
+        atualizarTela();
+    }
+}
+
+window.iniciarEdicao = async (id) => {
+    const { data: a, error } = await window.supabase.from('ausencias').select(
+        '*, substituicoes(*, professores:professor_substituto_id(nome), substituicoes_dias(*))').eq('id', id).single();
+    if (error) return mostrarToast(error.message, 'error');
+    const sub = a.substituicoes?.[0];
+
+    $('ausenciaTipo').value = a.sem_professor ? 'sem_professor' : 'professor';
+    $('profTitular').value = a.professor_titular_id || '';
+    $('ausenciaCategoria').value = a.categoria;
+    $('ausenciaDisciplina').value = a.disciplina_id || '';
+    $('ausenciaIni').value = a.data_inicio;
+    $('ausenciaFim').value = a.data_fim;
+    $('ausenciaMotivo').value = a.motivo;
+    $('ausenciaQtdAulas').value = a.qtd_aulas_total ?? '';
+    $('houveSubstituto').value = a.houve_substituto ? 'sim' : 'nao';
+    $('justificativa').value = a.justificativa_sem_substituto || '';
+
+    if (sub) {
+        const t = sub.tipo_substituto === 'efetivo_contratado' ? 'efetivo' : sub.tipo_substituto;
+        $('tipoSubstituto').value = t === 'gestor' ? 'gestor|' + (sub.gestor_cargo || 'Outro') : t;
+    }
+    atualizarTela();
+
+    if (sub && sub.tipo_substituto === 'eventual') {
+        $('eventualCategoria').value = sub.categoria_eventual || a.categoria;
+        await carregarEventuaisSelect();
+        const sel = $('profEventual');
+        let op = [...sel.options].find(o => o.value == sub.professor_substituto_id);
+        if (!op) { op = new Option(sub.professores?.nome || 'Eventual atual', sub.professor_substituto_id); sel.add(op); }
+        op.disabled = false; // o próprio registro conta nos limites; o banco revalida ao salvar
+        sel.value = sub.professor_substituto_id;
+    } else if (sub) {
+        $('profOutros').value = sub.professor_substituto_id;
+    }
+
+    // dias: uma linha por data, com as aulas de cada período
+    const porData = {};
+    (sub?.substituicoes_dias || []).forEach(d => {
+        porData[d.data] = porData[d.data] || { Manhã: '', Tarde: '', Noite: '' };
+        porData[d.data][d.periodo] = d.qtd_aulas;
+    });
+    $('listaDias').innerHTML = '';
+    Object.keys(porData).sort().forEach(d => adicionarDia(d, porData[d].Manhã, porData[d].Tarde, porData[d].Noite));
+    if (!Object.keys(porData).length) adicionarDia(a.data_inicio);
+
+    editandoId = id;
+    $('avisoEdicao').style.display = 'block';
+    document.querySelector('#formRegistro button[type="submit"]').textContent = '💾 Salvar alterações';
+    $('formRegistro').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};

@@ -62,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await etapa('eventuais', carregarEventuais);
     await etapa('professores', carregarProfessores);
     await etapa('motivos', carregarMotivos);
+    await etapa('painel e registros', iniciarNovasAbas);
 });
 
 // ===== BLOCOS DE FORMULÁRIO REUTILIZÁVEIS =====
@@ -385,4 +386,208 @@ async function salvarLogin() {
     await carregarEscolas();
     if (body.senha) prompt('Login pronto! Copie os dados de acesso e envie à escola:', `E-mail: ${body.email || cache.escola.find(x => x.id === body.escola_id)?.email} | Senha: ${body.senha}`);
     else mostrarToast('Feito!', 'success');
+}
+
+// ===== CICLOS (20 a 19) =====
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const br = (s) => s ? s.split('-').reverse().join('/') : '-';
+const dataHora = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+function opcoesCiclos() {
+    const hoje = new Date();
+    let ano = hoje.getFullYear(), mes = hoje.getMonth();
+    if (hoje.getDate() < 20) mes -= 1;
+    const lista = [];
+    for (let i = 0; i < 18; i++) {
+        const ini = new Date(ano, mes - i, 20), fim = new Date(ano, mes - i + 1, 19);
+        lista.push(`<option value="${iso(ini)}|${iso(fim)}">${br(iso(ini))} a ${br(iso(fim))}</option>`);
+    }
+    return lista.join('');
+}
+
+async function iniciarNovasAbas() {
+    $('selCicloPainel').innerHTML = opcoesCiclos();
+    $('selCicloReg').innerHTML = opcoesCiclos();
+    $('selEscolaReg').innerHTML = '<option value="">Todas as escolas</option>' +
+        escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
+    on('selCicloPainel', 'change', carregarPainel);
+    ['selCicloReg', 'selEscolaReg', 'chkCancelados'].forEach(id => on(id, 'change', carregarRegistrosAdmin));
+    on('btnBackupJson', 'click', () => fazerBackup('json'));
+    on('btnBackupCsv', 'click', () => fazerBackup('csv'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.tab === 'painel') carregarPainel();
+        if (b.dataset.tab === 'registros') carregarRegistrosAdmin();
+        if (b.dataset.tab === 'historico') carregarHistorico();
+    }));
+    await carregarPainel();
+}
+
+// ===== PAINEL DO CICLO =====
+async function carregarPainel() {
+    const box = $('painelConteudo');
+    const [ini, fim] = $('selCicloPainel').value.split('|');
+    box.textContent = 'Carregando...';
+    const { data, error } = await window.supabase.rpc('rpc_painel_ciclo', { p_inicio: ini, p_fim: fim });
+    if (error) { box.innerHTML = `<p style="color:#c53030">${esc(error.message)}. Verifique se o migracao_6.sql foi executado.</p>`; return; }
+
+    const t = data.totais;
+    const tile = (n, rot, cor = '#667eea') => `<div style="background:#f7fafc;border-left:4px solid ${cor};border-radius:10px;padding:14px;">
+        <div style="font-size:26px;font-weight:700;color:${cor}">${n}</div><div style="font-size:12px;color:#718096">${rot}</div></div>`;
+    const tabela = (cab, linhas) => linhas.length
+        ? `<div class="table-container"><table class="data-table"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`
+        : '<p style="color:#718096;font-size:14px;">Nada neste ciclo.</p>';
+
+    const limite = data.proximos_limite.map(p => {
+        const cor = p.dias >= 15 ? '#e53e3e' : '#ed8936';
+        return `<tr><td>${esc(p.nome)}</td><td>${p.dias} / 15 ${p.dias >= 15 ? '🚫' : ''}
+            <div style="background:#e2e8f0;border-radius:6px;height:8px;margin-top:4px;"><div style="width:${Math.min(100, p.dias / 15 * 100)}%;background:${cor};height:8px;border-radius:6px;"></div></div></td><td>${p.aulas}</td></tr>`;
+    });
+    const escolasHtml = data.por_escola.map(e => `<tr><td>${esc(e.nome)}</td><td>${e.ausencias}</td><td>${e.aulas}</td></tr>`);
+    const motivos = data.por_motivo.map(m => `<tr><td>${esc(m.motivo)}</td><td>${m.qtd}</td></tr>`);
+
+    box.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:25px;">
+            ${tile(t.aulas, 'Aulas de eventuais')}${tile(t.conferidas, 'Aulas conferidas', '#38a169')}
+            ${tile(t.pendentes, 'Aulas pendentes de conferência', '#dd6b20')}${tile(t.eventuais, 'Eventuais atuando')}
+            ${tile(data.ausencias, 'Ausências registradas')}${tile(data.sem_substituto, 'Ausências sem substituto', '#e53e3e')}
+        </div>
+        <h3 style="margin-bottom:8px;">⚠️ Eventuais com 10 dias ou mais</h3>${tabela(['Professor', 'Dias trabalhados', 'Aulas'], limite)}
+        <h3 style="margin:25px 0 8px;">🏫 Por escola</h3>${tabela(['Escola', 'Ausências', 'Aulas de eventuais'], escolasHtml)}
+        <h3 style="margin:25px 0 8px;">📝 Motivos de falta</h3>${tabela(['Motivo', 'Quantidade'], motivos)}`;
+}
+
+// ===== REGISTROS (admin: consultar e cancelar) =====
+async function carregarRegistrosAdmin() {
+    const [ini, fim] = $('selCicloReg').value.split('|');
+    let q = window.supabase.from('ausencias').select(`
+        id, escola_id, data_inicio, data_fim, motivo, houve_substituto, cancelado, motivo_cancelamento, sem_professor,
+        escolas(nome), professores:professor_titular_id(nome),
+        substituicoes(tipo_substituto, gestor_cargo, professores:professor_substituto_id(nome), substituicoes_dias(qtd_aulas, pago))`)
+        .lte('data_inicio', fim).gte('data_fim', ini).order('data_inicio', { ascending: false }).limit(500);
+    if ($('selEscolaReg').value) q = q.eq('escola_id', $('selEscolaReg').value);
+    if (!$('chkCancelados').checked) q = q.eq('cancelado', false);
+
+    const { data, error } = await q;
+    const tbody = $('tabelaRegistrosAdmin').querySelector('tbody');
+    if (error) { tbody.innerHTML = `<tr><td colspan="8" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="8">Nenhum registro neste filtro.</td></tr>'; return; }
+
+    tbody.innerHTML = data.map(a => {
+        const sub = a.substituicoes?.[0];
+        const dias = sub?.substituicoes_dias || [];
+        const aulas = dias.reduce((t, d) => t + d.qtd_aulas, 0);
+        const pagos = dias.filter(d => d.pago).length;
+        const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
+            : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
+        const situacao = a.cancelado ? `<span style="color:#c53030">❌ Cancelado${a.motivo_cancelamento ? ' — ' + esc(a.motivo_cancelamento) : ''}</span>`
+            : pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—';
+        const acao = (!a.cancelado && !pagos) ? `<button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id})">Cancelar</button>` : '';
+        const per = a.data_inicio === a.data_fim ? br(a.data_inicio) : `${br(a.data_inicio)} a ${br(a.data_fim)}`;
+        return `<tr style="${a.cancelado ? 'opacity:.6' : ''}"><td>${per}</td><td>${esc(a.escolas?.nome)}</td>
+            <td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td><td>${esc(a.motivo)}</td>
+            <td>${quem}</td><td>${aulas || '-'}</td><td>${situacao}</td><td>${acao}</td></tr>`;
+    }).join('');
+}
+
+window.cancelarRegistroAdmin = async (id) => {
+    const motivo = prompt('Motivo do cancelamento (obrigatório; ficará no histórico):');
+    if (motivo === null) return;
+    if (!motivo.trim()) return mostrarToast('Informe o motivo.', 'error');
+    const { error } = await window.supabase.rpc('rpc_cancelar_registro', { p_ausencia_id: id, p_motivo: motivo.trim() });
+    if (error) return mostrarToast(error.message, 'error');
+    mostrarToast('Registro cancelado.', 'warning');
+    carregarRegistrosAdmin();
+};
+
+// ===== HISTÓRICO =====
+async function carregarHistorico() {
+    const tbody = $('tabelaHistorico').querySelector('tbody');
+    const [{ data: h, error }, { data: perfis }] = await Promise.all([
+        window.supabase.from('historico_registros').select('*').order('em', { ascending: false }).limit(200),
+        window.supabase.from('perfis').select('id, nome, tipo')]);
+    if (error) { tbody.innerHTML = `<tr><td colspan="6" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
+    if (!h.length) { tbody.innerHTML = '<tr><td colspan="6">Nenhuma alteração registrada ainda.</td></tr>'; return; }
+
+    const nomes = Object.fromEntries((perfis || []).map(p => [p.id, p.tipo === 'admin' ? 'Administrador' : p.nome]));
+    const rotulo = { editado: '✏️ Editado', cancelado: '❌ Cancelado', estorno_conferencia: '↩️ Estorno de conferência' };
+    const resumo = (r) => {
+        const snap = r.acao === 'editado' ? r.detalhes?.antes : r.detalhes;
+        if (r.acao === 'estorno_conferencia') {
+            const d = r.detalhes?.dias || [];
+            return `${d.length} dia(s), ${d.reduce((t, x) => t + x.aulas, 0)} aula(s)`;
+        }
+        const a = snap?.ausencia, dias = snap?.dias || [];
+        return a ? `Ausência ${br(a.data_inicio)}${a.data_fim !== a.data_inicio ? ' a ' + br(a.data_fim) : ''} · ${dias.length} dia(s) · ${dias.reduce((t, x) => t + x.qtd_aulas, 0)} aula(s)` : '-';
+    };
+    const escNome = Object.fromEntries(escolas.map(e => [e.id, e.nome]));
+    tbody.innerHTML = h.map(r => `<tr><td>${dataHora(r.em)}</td><td>${rotulo[r.acao]}</td><td>${esc(escNome[r.escola_id])}</td>
+        <td>${esc(nomes[r.usuario] || '-')}</td><td>${esc(r.motivo) || '-'}</td><td>${esc(resumo(r))}</td></tr>`).join('');
+}
+
+// ===== BACKUP =====
+const TABELAS_BACKUP = [
+    ['escolas', ['id']], ['disciplinas', ['id']], ['motivos_ausencia', ['id']], ['professores', ['id']],
+    ['professor_categorias', ['professor_id', 'categoria']], ['professor_escolas', ['professor_id', 'escola_id']],
+    ['professor_disciplinas', ['professor_id', 'disciplina_id']], ['ausencias', ['id']], ['substituicoes', ['id']],
+    ['substituicoes_dias', ['id']], ['historico_registros', ['id']]
+];
+
+async function lerTabela(nome, ordem) {
+    let tudo = [], de = 0;
+    for (;;) {
+        let q = window.supabase.from(nome).select('*');
+        ordem.forEach(c => { q = q.order(c); });
+        const { data, error } = await q.range(de, de + 999);
+        if (error) throw new Error(`${nome}: ${error.message}`);
+        tudo = tudo.concat(data);
+        if (data.length < 1000) return tudo;
+        de += 1000;
+    }
+}
+
+function baixar(nome, conteudo, tipo) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    a.download = nome; a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+async function fazerBackup(formato) {
+    const st = $('backupStatus');
+    const btns = [$('btnBackupJson'), $('btnBackupCsv')];
+    btns.forEach(b => b.disabled = true);
+    try {
+        const tabelas = {};
+        for (const [nome, ordem] of TABELAS_BACKUP) {
+            st.textContent = `Lendo ${nome}...`;
+            tabelas[nome] = await lerTabela(nome, ordem);
+        }
+        const hoje = new Date().toLocaleDateString('en-CA');
+
+        if (formato === 'json') {
+            baixar(`backup_sme_santa_branca_${hoje}.json`,
+                JSON.stringify({ gerado_em: new Date().toISOString(), versao: 1, tabelas }, null, 1), 'application/json');
+        } else {
+            const por = (arr) => Object.fromEntries(arr.map(x => [x.id, x]));
+            const esco = por(tabelas.escolas), prof = por(tabelas.professores), disc = por(tabelas.disciplinas);
+            const aus = por(tabelas.ausencias), sub = por(tabelas.substituicoes);
+            const cel = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const cab = ['Data', 'Escola', 'Professor ausente', 'Disciplina', 'Motivo', 'Tipo de substituto', 'Substituto', 'Cargo do gestor', 'Período', 'Aulas', 'Conferido', 'Conferido em', 'Situação do registro', 'Motivo do cancelamento'];
+            const linhas = tabelas.substituicoes_dias.map(d => {
+                const s = sub[d.substituicao_id] || {}, a = aus[s.ausencia_id] || {};
+                return [br(d.data), esco[a.escola_id]?.nome, a.sem_professor ? 'Turma sem professor' : prof[a.professor_titular_id]?.nome,
+                    disc[a.disciplina_id]?.nome, a.motivo, s.tipo_substituto, prof[s.professor_substituto_id]?.nome, s.gestor_cargo,
+                    d.periodo, d.qtd_aulas, d.pago ? 'Sim' : 'Não', d.pago_em ? dataHora(d.pago_em) : '',
+                    a.cancelado ? 'Cancelado' : 'Ativo', a.motivo_cancelamento];
+            }).sort((x, y) => String(y[0]).split('/').reverse().join('').localeCompare(String(x[0]).split('/').reverse().join('')));
+            baixar(`registros_sme_santa_branca_${hoje}.csv`,
+                '\ufeff' + [cab, ...linhas].map(l => l.map(cel).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+        }
+        const total = Object.values(tabelas).reduce((t, a) => t + a.length, 0);
+        st.textContent = `✅ Backup gerado em ${new Date().toLocaleString('pt-BR')} (${total} linhas).`;
+    } catch (e) {
+        st.innerHTML = `<span style="color:#c53030">Erro: ${esc(e.message)}</span>`;
+    } finally {
+        btns.forEach(b => b.disabled = false);
+    }
 }

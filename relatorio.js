@@ -75,6 +75,7 @@ $('btnBuscar').addEventListener('click', async () => {
             ausencias(sem_professor, professores:professor_titular_id(nome), disciplinas(nome)))`)
         .eq('substituicoes.professor_substituto_id', prof)
         .eq('substituicoes.tipo_substituto', 'eventual')
+        .eq('substituicoes.cancelado', false)
         .gte('data', ini).lte('data', fim).order('data').limit(1000);
     if ($('filtroEscola').value) q = q.eq('substituicoes.escola_id', $('filtroEscola').value);
 
@@ -111,7 +112,7 @@ const dataPagto = (l) => l.pago && l.pago_em ? new Date(l.pago_em).toLocaleDateS
 function renderFicha() {
     $('tabelaFicha').querySelector('tbody').innerHTML = visiveis().map(l => `
         <tr>
-            <td>${isAdmin ? `<input type="checkbox" ${l.pago ? 'checked' : ''} style="width:auto" onchange="marcar([${l.ids}], this.checked, this)">` : (l.pago ? '✅ Conferido' : '⏳ Pendente')}</td>
+            <td>${l.pago ? `🔒 Conferido${isAdmin ? ` <button type="button" class="btn-secondary" style="padding:2px 8px;font-size:12px" onclick="estornar([${l.ids}])">Estornar</button>` : ''}` : (isAdmin ? `<input type="checkbox" style="width:auto" onchange="marcar([${l.ids}], this.checked, this)">` : '⏳ Pendente')}</td>
             <td>${br(l.data)}</td><td>${esc(l.escola)}</td><td>${esc(l.ausente)}</td>
             <td>${esc(l.disciplina)}</td><td>${l.aulas}</td>
             <td id="pg-${l.ids[0]}">${dataPagto(l)}</td>
@@ -266,3 +267,19 @@ $('btnCSVRH').addEventListener('click', () => {
         ['Professor Eventual', 'Dias', 'Total de aulas', 'Conferidas', 'Pendentes'],
         resumoRH.map(r => [r.nome, r.dias, r.total_aulas, r.aulas_pagas, r.aulas_pendentes]));
 });
+
+// Depois de conferir, redesenha a tabela para mostrar o cadeado
+const _marcar = window.marcar;
+window.marcar = async (ids, valor, el) => { await _marcar(ids, valor, el); renderFicha(); };
+
+// Conferido é travado: desfazer só por estorno, com motivo (fica no histórico)
+window.estornar = async (ids) => {
+    const motivo = prompt('Estorno de conferência. Informe o motivo (obrigatório). Ficará registrado no histórico:');
+    if (motivo === null) return;
+    if (!motivo.trim()) return mostrarToast('Informe o motivo do estorno.', 'error');
+    const { error } = await window.supabase.rpc('rpc_estornar_pago', { p_ids: ids, p_motivo: motivo.trim() });
+    if (error) return mostrarToast(error.message, 'error');
+    linhas.forEach(l => { if (l.ids.some(i => ids.includes(i))) { l.pago = false; l.pago_em = null; } });
+    renderFicha();
+    mostrarToast('Conferência estornada e registrada no histórico.', 'warning');
+};
