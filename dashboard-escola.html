@@ -17,6 +17,11 @@
         .alerta-15 { background: #fed7d7; color: #9b2c2c; border-left: 4px solid #f56565; }
         .alerta-10 { background: #feebc8; color: #9c4221; border-left: 4px solid #ed8936; }
         .alerta-vazio { text-align: center; color: #718096; font-size: 13px; padding: 20px 0; }
+        summary::-webkit-details-marker { display: none; }
+        .ev-item { padding: 8px 12px; border-bottom: 1px solid #edf2f7; }
+        .ev-item:last-child { border-bottom: none; }
+        .ev-nome { font-size: 13px; font-weight: 600; color: #2d3748; line-height: 1.25; }
+        .ev-tel { font-size: 12px; }
         .secao { font-size: 16px; color: #4a5568; margin: 25px 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
         .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .dia-container { background: #f7fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e2e8f0; display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; }
@@ -58,13 +63,16 @@
                     <div class="lista-alertas" id="listaAlertas"><p class="alerta-vazio">Carregando...</p></div>
                 </div>
 
-                <div class="card-alertas" style="margin-top: 20px;">
-                    <h3>📞 Lista de Eventuais</h3>
-                    <div style="padding: 10px 10px 0;">
+                <details class="card-alertas" style="margin-top: 20px;" open>
+                    <summary style="background:#2d3748;color:#fff;padding:15px;font-size:16px;font-weight:600;text-align:center;cursor:pointer;list-style:none;">
+                        📞 Lista de Eventuais <span id="contaEventuais" style="font-weight:normal;font-size:13px;opacity:.8;"></span>
+                    </summary>
+                    <div style="padding:10px 10px 0;display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">
                         <select id="listaCategoria"><option>PEB I</option><option>PEB II</option><option>PEB III</option></select>
+                        <input type="text" id="buscaEventual" placeholder="🔍 Buscar nome...">
                     </div>
-                    <div class="lista-alertas" id="listaEventuais"></div>
-                </div>
+                    <div class="lista-alertas" id="listaEventuais" style="max-height:340px;padding:6px 0 0;"></div>
+                </details>
             </div>
 
             <!-- COLUNA DIREITA -->

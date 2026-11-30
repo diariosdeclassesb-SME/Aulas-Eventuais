@@ -198,7 +198,7 @@ async function carregarDisciplinas() {
     disciplinas = data || [];
     $('tabelaDisciplinas').querySelector('tbody').innerHTML = disciplinas.map(d => `
         <tr><td style="${d.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(d.nome)}</td>
-        <td style="text-align:right"><button class="btn-secondary" onclick="alternarDisciplina(${d.id}, ${!d.ativo})">${d.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
+        <td style="text-align:right"><button class="btn-secondary" onclick="renomearDisciplina(${d.id})">Editar</button> <button class="btn-secondary" onclick="alternarDisciplina(${d.id}, ${!d.ativo})">${d.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
 }
 on('formDisciplina', 'submit', async (e) => {
     e.preventDefault();
@@ -591,3 +591,15 @@ async function fazerBackup(formato) {
         btns.forEach(b => b.disabled = false);
     }
 }
+
+window.renomearDisciplina = async (id) => {
+    const atual = disciplinas.find(d => d.id === id);
+    const nome = prompt('Nome da disciplina:', atual?.nome || '');
+    if (nome === null) return;
+    if (!nome.trim()) return mostrarToast('O nome não pode ficar em branco.', 'error');
+    const { error } = await window.supabase.from('disciplinas').update({ nome: nome.trim() }).eq('id', id);
+    if (error) return mostrarToast(error.code === '23505' ? 'Já existe uma disciplina com esse nome.' : error.message, 'error');
+    mostrarToast('Disciplina atualizada!');
+    await carregarDisciplinas(); renderFormsNovos();
+    carregarEventuais(); carregarProfessores();
+};

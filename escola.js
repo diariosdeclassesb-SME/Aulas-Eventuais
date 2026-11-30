@@ -69,7 +69,7 @@ async function carregarAlertas() {
         </div>`).join('');
 }
 
-async function buscarEventuais(categoria, data) {
+async function buscarEventuaisBase(categoria, data) {
     const { data: lista, error } = await window.supabase.rpc('rpc_buscar_eventuais',
         { p_escola_id: escolaAtualId, p_categoria: categoria, p_data: data });
     if (!error) return { lista, completo: true };
@@ -86,16 +86,40 @@ async function buscarEventuais(categoria, data) {
     };
 }
 
+const cicloIni = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return (d >= 20 ? new Date(y, m - 1, 20) : new Date(y, m - 2, 20)).toLocaleDateString('en-CA');
+};
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Busca os eventuais. Se a função do banco falhar, usa a lista de alertas (10+ dias) para marcar os bloqueados.
+async function buscarEventuais(categoria, data) {
+    const r = await buscarEventuaisBase(categoria, data);
+    if (r.completo || cicloIni(data) !== cicloIni(hojeISO())) return r;
+    const { data: al } = await window.supabase.from('vw_alerta_eventuais').select('id, dias_trabalhados, bloqueado');
+    const mapa = Object.fromEntries((al || []).map(a => [a.id, a]));
+    r.lista.forEach(p => { const a = mapa[p.eventual_id]; if (a) { p.dias_trabalhados = a.dias_trabalhados; p.bloqueado = a.bloqueado; } });
+    return r;
+}
+
+// Lista de eventuais: nome e contato, com busca (cresce sem ocupar a tela)
+let listaEventuaisCache = [];
 async function carregarListaEventuais() {
-    const box = $('listaEventuais');
     const { lista } = await buscarEventuais($('listaCategoria').value, hojeISO());
-    if (!lista.length) { box.innerHTML = '<p class="alerta-vazio">Nenhum eventual nesta categoria.</p>'; return; }
+    listaEventuaisCache = lista;
+    renderListaEventuais();
+}
+
+function renderListaEventuais() {
+    const box = $('listaEventuais');
+    const termo = norm($('buscaEventual').value.trim());
+    const lista = listaEventuaisCache.filter(p => !termo || norm(p.nome).includes(termo));
+    $('contaEventuais').textContent = `(${listaEventuaisCache.length})`;
+    if (!lista.length) { box.innerHTML = `<p class="alerta-vazio">${termo ? 'Nenhum nome encontrado.' : 'Nenhum eventual nesta categoria.'}</p>`; return; }
     box.innerHTML = lista.map(p => {
         const num = (p.telefone || '').replace(/\D/g, '');
-        const tel = num ? `<a href="https://wa.me/55${num}" target="_blank">${esc(p.telefone)}</a>` : 'sem contato';
-        return `<div class="item-alerta" style="background:#f7fafc;color:#2d3748;border-left:4px solid ${p.bloqueado ? '#f56565' : '#48bb78'}">
-            <div><div>${esc(p.nome)}</div><div style="font-size:12px;font-weight:normal">${tel}</div></div>
-            <div style="text-align:right;font-size:11px;font-weight:normal">${p.bloqueado ? '🚫 bloqueado' : p.dias_trabalhados + ' dias'}</div></div>`;
+        const tel = num ? `<a class="ev-tel" href="https://wa.me/55${num}" target="_blank">${esc(p.telefone)}</a>` : '<span class="ev-tel" style="color:#a0aec0">sem contato</span>';
+        return `<div class="ev-item"><div class="ev-nome">${esc(p.nome)}${p.bloqueado ? ' <span title="Bloqueado: 15 dias no período">🚫</span>' : ''}</div>${tel}</div>`;
     }).join('');
 }
 
@@ -112,13 +136,11 @@ async function carregarEventuaisSelect() {
         const o = document.createElement('option');
         o.value = p.eventual_id;
         let t = p.nome;
-        if (completo) {
-            if (p.bloqueado) { t += ` 🚫 BLOQUEADO (${p.dias_trabalhados} dias)`; o.disabled = true; }
-            else {
-                t += ` — ${p.dias_trabalhados} dias no período`;
-                if (p.aulas_no_dia > 0) t += ` — ${p.aulas_no_dia} aulas nesta data`;
-                if (p.aulas_no_dia >= 10) o.disabled = true;
-            }
+        if (p.bloqueado) { t += ` 🚫 BLOQUEADO (${p.dias_trabalhados} dias)`; o.disabled = true; }
+        else {
+            if (p.dias_trabalhados >= 10) t += ` — ${p.dias_trabalhados} dias no período`;
+            if (p.aulas_no_dia > 0) t += ` — ${p.aulas_no_dia} aulas nesta data`;
+            if (p.aulas_no_dia >= 10) o.disabled = true;
         }
         o.textContent = t;
         sel.appendChild(o);
@@ -160,6 +182,7 @@ function ligarEventos() {
     ['ausenciaTipo', 'houveSubstituto', 'tipoSubstituto'].forEach(id => $(id).addEventListener('change', atualizarTela));
     $('eventualCategoria').addEventListener('change', carregarEventuaisSelect);
     $('listaCategoria').addEventListener('change', carregarListaEventuais);
+    $('buscaEventual').addEventListener('input', renderListaEventuais);
     $('ausenciaCategoria').addEventListener('change', () => { $('eventualCategoria').value = $('ausenciaCategoria').value; carregarEventuaisSelect(); });
 
     $('ausenciaIni').addEventListener('change', () => {
