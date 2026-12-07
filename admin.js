@@ -91,9 +91,9 @@ function camposProf(px, eventual, item) {
         h += `<div class="form-group"><label>Tipo de cadastro:</label><select id="${px}Tipo" onchange="toggleCargo('${px}')">${Object.entries(VINCULOS).map(([v, t]) =>
                 `<option value="${v}" ${item?.tipo_vinculo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             <div class="form-group" id="${px}CargoBox" style="display:${item?.tipo_vinculo === 'gestor' ? 'block' : 'none'}"><label>Tipo de gestor:</label><select id="${px}Cargo">${CARGOS.map(c => `<option value="${c}" ${item?.cargo_gestor === c ? 'selected' : ''}>${c.replace('Diretor ', '')}</option>`).join('')}</select></div>
-            <div class="form-group"><label>Escolas onde atua (marque todas):</label>${checks(px + 'Esc', escolas, eSel)}</div>
+            <div class="form-group"><label>Escolas onde atua (marque todas; deixe em branco se estiver afastado e sem escola):</label>${checks(px + 'Esc', escolas, eSel)}</div>
             <div class="form-group"><label>Escola Sede (onde tem mais aulas):</label><select id="${px}Sede">
-                <option value="">Selecione...</option>${escolas.map(e =>
+                <option value="">Selecione...</option><option value="none" ${item && !sede ? 'selected' : ''}>Sem sede (afastado)</option>${escolas.map(e =>
                 `<option value="${e.id}" ${e.id === sede ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>`;
     }
     h += `<div class="form-group" id="${px}DiscBox" style="display:${!eventual && item?.tipo_vinculo === 'gestor' ? 'none' : 'block'}"><label>Disciplinas:</label>${checks(px + 'Disc', disciplinas.filter(d => d.ativo || dSel.includes(d.id)), dSel)}</div>
@@ -122,10 +122,14 @@ async function salvarProf(px, eventual, id) {
         base.tipo_vinculo = 'eventual';
     } else {
         escSel = marcados(px + 'Esc');
-        if (!escSel.length) throw new Error('Selecione ao menos uma escola.');
-        sede = +$(px + 'Sede').value || null;
-        if (escSel.length === 1) sede = escSel[0];
-        if (!sede || !escSel.includes(sede)) throw new Error('Informe a Escola Sede entre as escolas marcadas.');
+        const sedeVal = $(px + 'Sede').value;
+        if (sedeVal === 'none' || !escSel.length) {
+            sede = null; // professor afastado: sem escola sede
+        } else {
+            sede = +sedeVal || null;
+            if (escSel.length === 1) sede = escSel[0];
+            if (!sede || !escSel.includes(sede)) throw new Error('Informe a Escola Sede entre as escolas marcadas, ou escolha "Sem sede (afastado)".');
+        }
         base.tipo_vinculo = $(px + 'Tipo').value;
         base.cargo_gestor = base.tipo_vinculo === 'gestor' ? $(px + 'Cargo').value : null;
     }
@@ -143,7 +147,7 @@ async function salvarProf(px, eventual, id) {
             classificacao: parseInt($(px + 'Class' + CATS.indexOf(categoria)).value) || null }))));
     } else {
         ok(await db.from('professor_escolas').delete().eq('professor_id', id));
-        ok(await db.from('professor_escolas').insert(escSel.map(e => ({ professor_id: id, escola_id: e, sede: e === sede }))));
+        if (escSel.length) ok(await db.from('professor_escolas').insert(escSel.map(e => ({ professor_id: id, escola_id: e, sede: e === sede }))));
     }
 }
 
