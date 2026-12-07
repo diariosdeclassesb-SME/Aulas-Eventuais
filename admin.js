@@ -271,22 +271,26 @@ on('formEventual', 'submit', async (e) => {
 
 // ===== PROFESSORES E GESTORES (um cadastro, várias escolas) =====
 async function carregarProfessores() {
-    cache.professor = await carregarProfs(['efetivo', 'contratado', 'gestor']);
+    cache.professor = await carregarProfs(['efetivo', 'contratado', 'gestor'], true);
     renderProfessores();
 }
 function renderProfessores() {
     const f = +$('filtroEscolaProf').value || null;
     const q = semAcento($('buscaProf')?.value || '');
-    const lista = cache.professor.filter(p => (!f || p.professor_escolas.some(e => e.escola_id === f)) &&
+    const mostrarInativos = !!$('chkInativosProf')?.checked;
+    const lista = cache.professor.filter(p => (p.ativo !== false || mostrarInativos) &&
+        (!f || p.professor_escolas.some(e => e.escola_id === f)) &&
         (!q || semAcento(p.nome).includes(q) ||
             p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
     $('tabelaProfessores').querySelector('tbody').innerHTML = lista.map(p => {
         const escs = [...p.professor_escolas].sort((a, b) => b.sede - a.sede)
             .map(e => e.sede ? `<b>★ ${esc(e.escolas?.nome)}</b>` : esc(e.escolas?.nome)).join('<br>');
-        return `<tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
+        const inativo = p.ativo === false;
+        return `<tr style="${inativo ? 'opacity:.6' : ''}"><td>${esc(p.nome)}${inativo ? ' <span style="background:#e2e8f0;color:#4a5568;border-radius:6px;padding:2px 6px;font-size:11px;">Desativado</span>' : ''}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
             <td>${vincLabel(p)}</td><td>${escs}</td>
             <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
             <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
+            <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarProfessores)">${inativo ? 'Reativar' : 'Desativar'}</button>
             <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></td></tr>`;
     }).join('');
 }
@@ -298,9 +302,11 @@ const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036
     if (!sel || $('buscaProf')) return;
     const busca = document.createElement('div');
     busca.className = 'form-group';
-    busca.innerHTML = '<input type="text" id="buscaProf" placeholder="🔍 Buscar por nome ou disciplina...">';
+    busca.innerHTML = '<input type="text" id="buscaProf" placeholder="🔍 Buscar por nome ou disciplina...">' +
+        '<label style="font-weight:normal;display:block;margin-top:8px;"><input type="checkbox" id="chkInativosProf" style="width:auto"> Mostrar desativados</label>';
     sel.parentElement.before(busca);
     $('buscaProf').addEventListener('input', renderProfessores);
+    $('chkInativosProf').addEventListener('change', renderProfessores);
 })();
 on('formProfessor', 'submit', async (e) => {
     e.preventDefault();
