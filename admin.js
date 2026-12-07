@@ -14,9 +14,11 @@ window.toggleCargo = (px) => {
 };
 
 // Carrega cadastros + vínculos em consultas separadas (mostra o erro real se algo falhar)
-async function carregarProfs(tipos) {
+async function carregarProfs(tipos, incluirInativos = false) {
     const db = window.supabase;
-    const { data: profs, error } = await db.from('professores').select('*').in('tipo_vinculo', tipos).eq('ativo', true).order('nome');
+    let qp = db.from('professores').select('*').in('tipo_vinculo', tipos);
+    if (!incluirInativos) qp = qp.eq('ativo', true);
+    const { data: profs, error } = await qp.order('nome');
     if (error) { mostrarToast('Erro ao carregar cadastros: ' + error.message, 'error'); return []; }
     const ids = profs.map(p => p.id);
     const rel = async (tabela, cols) => {
@@ -221,15 +223,46 @@ window.alternarDisciplina = async (id, ativo) => {
 
 // ===== EVENTUAIS =====
 async function carregarEventuais() {
-    cache.eventual = await carregarProfs(['eventual']);
-    $('tabelaEventuais').querySelector('tbody').innerHTML = cache.eventual.map(p => `
-        <tr><td>${esc(p.nome)}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
+    cache.eventual = await carregarProfs(['eventual'], true);
+    renderEventuais();
+}
+function renderEventuais() {
+    const q = semAcento($('buscaEventual')?.value || '');
+    const mostrarInativos = !!$('chkInativosEv')?.checked;
+    const lista = cache.eventual.filter(p => (p.ativo !== false || mostrarInativos) &&
+        (!q || semAcento(p.nome).includes(q) ||
+            p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
+    $('tabelaEventuais').querySelector('tbody').innerHTML = lista.map(p => {
+        const inativo = p.ativo === false;
+        return `
+        <tr style="${inativo ? 'opacity:.6' : ''}"><td>${esc(p.nome)}${inativo ? ' <span class="badge-inativo" style="background:#e2e8f0;color:#4a5568;border-radius:6px;padding:2px 6px;font-size:11px;">Desativado</span>' : ''}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
         <td>${esc(p.telefone) || '-'}</td>
         <td>${p.professor_categorias.map(c => c.classificacao ? `${c.categoria} (${c.classificacao}º)` : c.categoria).join(', ')}</td>
         <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
         <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button>
-        <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`).join('');
+        <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarEventuais)">${inativo ? 'Reativar' : 'Desativar'}</button>
+        <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`;
+    }).join('');
 }
+// Desativar / reativar (o histórico de substituições é mantido; as escolas deixam de ver o eventual)
+window.alternarProf = async (id, ativo, recarregar) => {
+    if (!ativo && !confirm('Desativar este cadastro?\n\nEle some das listas das escolas, mas o histórico é mantido. Você pode reativar depois.')) return;
+    const { error } = await window.supabase.from('professores').update({ ativo }).eq('id', id);
+    if (error) return mostrarToast(error.message, 'error');
+    mostrarToast(ativo ? 'Cadastro reativado.' : 'Cadastro desativado.');
+    recarregar();
+};
+// Busca por nome/disciplina + opção de mostrar desativados (criados aqui, acima da tabela)
+(() => {
+    const tab = $('tabelaEventuais');
+    if (!tab || $('buscaEventual')) return;
+    const bloco = document.createElement('div');
+    bloco.innerHTML = `<div class="form-group"><input type="text" id="buscaEventual" placeholder="🔍 Buscar por nome ou disciplina..."></div>
+        <label style="font-weight:normal;display:block;margin-bottom:10px;"><input type="checkbox" id="chkInativosEv" style="width:auto"> Mostrar desativados</label>`;
+    (tab.closest('.table-container') || tab).before(bloco);
+    $('buscaEventual').addEventListener('input', renderEventuais);
+    $('chkInativosEv').addEventListener('change', renderEventuais);
+})();
 on('formEventual', 'submit', async (e) => {
     e.preventDefault();
     try { await salvarProf('nve', true); } catch (err) { return mostrarToast(err.message, 'error'); }
@@ -243,7 +276,10 @@ async function carregarProfessores() {
 }
 function renderProfessores() {
     const f = +$('filtroEscolaProf').value || null;
-    const lista = cache.professor.filter(p => !f || p.professor_escolas.some(e => e.escola_id === f));
+    const q = semAcento($('buscaProf')?.value || '');
+    const lista = cache.professor.filter(p => (!f || p.professor_escolas.some(e => e.escola_id === f)) &&
+        (!q || semAcento(p.nome).includes(q) ||
+            p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
     $('tabelaProfessores').querySelector('tbody').innerHTML = lista.map(p => {
         const escs = [...p.professor_escolas].sort((a, b) => b.sede - a.sede)
             .map(e => e.sede ? `<b>★ ${esc(e.escolas?.nome)}</b>` : esc(e.escolas?.nome)).join('<br>');
@@ -255,6 +291,17 @@ function renderProfessores() {
     }).join('');
 }
 on('filtroEscolaProf', 'change', renderProfessores);
+// Campo de busca por nome ou disciplina (criado aqui, ao lado do filtro de escola)
+const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+(() => {
+    const sel = $('filtroEscolaProf');
+    if (!sel || $('buscaProf')) return;
+    const busca = document.createElement('div');
+    busca.className = 'form-group';
+    busca.innerHTML = '<input type="text" id="buscaProf" placeholder="🔍 Buscar por nome ou disciplina...">';
+    sel.parentElement.before(busca);
+    $('buscaProf').addEventListener('input', renderProfessores);
+})();
 on('formProfessor', 'submit', async (e) => {
     e.preventDefault();
     try { await salvarProf('nvp', false); } catch (err) { return mostrarToast(err.message, 'error'); }
