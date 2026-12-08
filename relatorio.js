@@ -259,7 +259,7 @@ function baixarCSV(nome, cabecalho, rows) {
 
 // Carrega o logo (aceita o nome com espaços ou com "_"); se não achar, o PDF sai sem logo
 async function carregarLogo() {
-    for (const arq of ['Santa Branca Logo.png', 'Santa_Branca_Logo.png']) {
+    for (const arq of ['Santa Branca Logo.png', 'Santa Branca Logo.png']) {
         try {
             const r = await fetch(encodeURI(arq));
             if (!r.ok) continue;
