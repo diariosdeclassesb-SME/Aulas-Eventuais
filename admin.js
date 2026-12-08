@@ -4,7 +4,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&
 const on = (id, ev, fn) => document.getElementById(id)?.addEventListener(ev, fn);
 const CATS = ['PEB I', 'PEB II', 'PEB III'];
 const VINCULOS = { efetivo: 'Professor Efetivo', contratado: 'Professor Contratado', gestor: 'Gestor' };
-const CARGOS = ['Diretor Administrativo', 'Diretor Pedagógico', 'Mediador', 'Outro'];
+const CARGOS = ['Diretor Administrativo', 'Vice Diretor', 'Diretor Pedagógico', 'Mediador', 'Outro'];
 const vincLabel = (p) => p.tipo_vinculo === 'gestor'
     ? `Gestor (${(p.cargo_gestor || 'sem tipo').replace('Diretor ', '')})` : VINCULOS[p.tipo_vinculo];
 window.toggleCargo = (px) => {
