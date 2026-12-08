@@ -165,13 +165,6 @@ function renderFicha() {
         </tr>`;
     }).join('');
 
-    const dias = resumoPorDia(lista);
-    $('resumoDias').innerHTML = `
-        <h3 style="margin:20px 0 8px">📆 Dias trabalhados (${dias.length})</h3>
-        <div class="table-container"><table class="data-table">
-            <thead><tr><th>Data</th><th>Dia da semana</th><th>Escola(s)</th><th>Aulas no dia</th></tr></thead>
-            <tbody>${dias.map(d => `<tr><td>${br(d.data)}</td><td style="text-transform:capitalize">${diaSemana(d.data)}</td><td>${esc(d.escolas)}</td><td>${d.aulas}</td></tr>`).join('')}</tbody>
-        </table></div>`;
     atualizarTotais();
     $('divResultado').style.display = 'block';
 }
