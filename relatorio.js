@@ -326,17 +326,19 @@ async function gerarPDF(construir) {
     }
 }
 
-$('btnPDF').addEventListener('click', () => {
-    const lista = visiveis();
-    if (!lista.length) return mostrarToast('Faça a busca antes de gerar o PDF.', 'warning');
+// ---------- RELATÓRIO 1: DIAS TRABALHADOS (pontuação) ----------
+// Só data, dia da semana e unidade escolar. Sem aulas e sem professor substituído.
+// Usa TODOS os registros do período (ignora o filtro de situação), para a contagem de dias ficar completa.
+$('btnPDFDias').addEventListener('click', () => {
+    if (!linhas.length) return mostrarToast('Faça a busca antes de gerar o relatório.', 'warning');
     gerarPDF(async () => {
         const nome = $('filtroProfessor').selectedOptions[0].text;
         const { ini, fim } = periodo();
-        const dias = resumoPorDia(lista); // cada data aparece uma única vez
-        const { doc, y } = await novoPDF('FICHA DE DIAS TRABALHADOS - PROFESSOR EVENTUAL',
-            [`Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
+        const dias = resumoPorDia(linhas); // cada data aparece uma única vez
+        const escola = escolaPDF();
+        const { doc, y } = await novoPDF('RELATÓRIO DE DIAS TRABALHADOS - PROFESSOR EVENTUAL',
+            [...(escola ? [`Escola: ${escola}`] : []), `Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
 
-        // Apenas: data, dia da semana e unidade escolar
         doc.autoTable({
             startY: y, theme: 'grid', styles: { fontSize: 10 }, headStyles: { fillColor: [102, 126, 234] },
             head: [['Data', 'Dia da semana', 'Unidade Escolar']],
@@ -350,7 +352,37 @@ $('btnPDF').addEventListener('click', () => {
         doc.text(`Total de dias trabalhados: ${dias.length}`, 14, fy);
 
         rodapePDF(doc);
-        return { doc, arquivo: `Ficha_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
+        return { doc, arquivo: `Dias_Trabalhados_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
+    });
+});
+
+// ---------- RELATÓRIO 2: AULAS EVENTUAIS DO PERÍODO (pagamento) ----------
+// Detalha as aulas dadas no período de apuração. Respeita o filtro de situação (Todos/Pendentes/Conferidos).
+$('btnPDFAulas').addEventListener('click', () => {
+    const lista = visiveis();
+    if (!lista.length) return mostrarToast('Faça a busca antes de gerar o relatório.', 'warning');
+    gerarPDF(async () => {
+        const nome = $('filtroProfessor').selectedOptions[0].text;
+        const { ini, fim } = periodo();
+        const t = totaisFicha(lista);
+        const escola = escolaPDF();
+        const { doc, y } = await novoPDF('RELATÓRIO DE AULAS EVENTUAIS - PERÍODO DE APURAÇÃO',
+            [...(escola ? [`Escola: ${escola}`] : []), `Professor Eventual: ${nome}`, `Período de apuração: ${br(ini)} a ${br(fim)}`]);
+
+        doc.autoTable({
+            startY: y, theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [102, 126, 234] },
+            head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Aulas']],
+            body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas]),
+            columnStyles: { 0: { cellWidth: 24 }, 4: { cellWidth: 16, halign: 'center' } }
+        });
+
+        let fy = doc.lastAutoTable.finalY + 12;
+        if (fy > 275) { doc.addPage(); fy = 20; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+        doc.text(`Total de aulas no período: ${t.aulas}`, 14, fy);
+
+        rodapePDF(doc);
+        return { doc, arquivo: `Aulas_Periodo_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
     });
 });
 
