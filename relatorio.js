@@ -196,7 +196,7 @@ function baixarCSV(nome, cabecalho, rows) {
 
 async function logoDataUrl() {
     try {
-        const b = await (await fetch('Santa_Branca_Logo.png')).blob();
+        const b = await (await fetch('Santa Branca Logo.png')).blob();
         return await new Promise(res => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(b); });
     } catch { return null; }
 }
