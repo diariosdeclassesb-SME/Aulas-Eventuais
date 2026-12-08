@@ -280,6 +280,12 @@ async function carregarProfessores() {
     const st = document.createElement('style');
     st.id = 'estiloListaProf';
     st.textContent = `
+    .resumo-retratil { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; user-select: none; }
+    .resumo-retratil::-webkit-details-marker { display: none; }
+    .resumo-retratil::before { content: '▶'; font-size: 12px; color: #718096; transition: transform .15s; }
+    details[open] > .resumo-retratil::before { transform: rotate(90deg); }
+    .resumo-retratil h2 { margin: 0; }
+    details[open] > .resumo-retratil { margin-bottom: 12px; }
     .lista-pg td { vertical-align: top; padding: 12px 10px; }
     .lista-pg .pg-nome { font-weight: 600; color: #2d3748; }
     .lista-pg .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -334,6 +340,7 @@ function renderProfessores() {
             ? itens.map(p => linhaProfGestor(p, ehGestor)).join('')
             : `<tr><td colspan="${colunas}" class="vazio">${vazio}</td></tr>`;
     };
+    if ((q || f) && $('detProfessores')) $('detProfessores').open = true; // abre ao buscar/filtrar
     preencher('tabelaProfessores', professores, false, 5, 'Nenhum professor encontrado.');
     preencher('tabelaGestores', gestores, true, 4, 'Nenhum gestor encontrado.');
     if ($('contProf')) $('contProf').textContent = `(${professores.length})`;
