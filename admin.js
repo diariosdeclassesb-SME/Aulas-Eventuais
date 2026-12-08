@@ -240,7 +240,7 @@ function renderEventuais() {
         <td>${p.professor_categorias.map(c => c.classificacao ? `${c.categoria} (${c.classificacao}º)` : c.categoria).join(', ')}</td>
         <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
         <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('eventual', ${p.id})">Editar</button>
-        <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarEventuais)">${inativo ? 'Reativar' : 'Desativar'}</button>
+        <button class="pg-desativar" onclick="alternarProf(${p.id}, ${inativo}, carregarEventuais)">${inativo ? 'Reativar' : 'Desativar'}</button>
         <button class="btn-danger" onclick="excluir(${p.id}, carregarEventuais)">Excluir</button></td></tr>`;
     }).join('');
 }
@@ -296,8 +296,14 @@ async function carregarProfessores() {
     .chip-contratado { background: #fffaf0; color: #9c4221; }
     .chip-gestor { background: #faf5ff; color: #553c9a; font-weight: 600; }
     .chip-off { background: #e2e8f0; color: #4a5568; margin-left: 6px; }
-    .pg-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
-    .pg-acoes button { padding: 4px 10px; font-size: 13px; }
+    .pg-acoes { display: flex; flex-wrap: nowrap; gap: 4px; }
+    .lista-pg .pg-acoes button { padding: 3px 8px; font-size: 12px; font-weight: 500; line-height: 1.3; border-radius: 6px; border: 1px solid transparent; box-shadow: none; width: auto; margin: 0; white-space: nowrap; cursor: pointer; transition: background .15s; }
+    .lista-pg .pg-acoes .pg-editar { background: #ebf8ff; color: #2b6cb0; border-color: #bee3f8; }
+    .lista-pg .pg-acoes .pg-editar:hover { background: #bee3f8; }
+    .lista-pg .pg-acoes .pg-desativar { background: #f7fafc; color: #4a5568; border-color: #e2e8f0; }
+    .lista-pg .pg-acoes .pg-desativar:hover { background: #e2e8f0; }
+    .lista-pg .pg-acoes .pg-excluir { background: #fff5f5; color: #c53030; border-color: #fed7d7; }
+    .lista-pg .pg-acoes .pg-excluir:hover { background: #fed7d7; }
     .contador { font-size: 14px; font-weight: normal; color: #718096; }
     .lista-pg .vazio { text-align: center; color: #718096; padding: 20px; }`;
     document.head.appendChild(st);
@@ -317,9 +323,9 @@ function linhaProfGestor(p, ehGestor) {
         <td>${nome}</td><td>${vinculo}</td>
         <td><div class="chips">${escs}</div></td>
         ${ehGestor ? '' : `<td><div class="chips">${discs}</div></td>`}
-        <td><div class="pg-acoes"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
-        <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarProfessores)">${inativo ? 'Reativar' : 'Desativar'}</button>
-        <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></div></td></tr>`;
+        <td><div class="pg-acoes"><button class="pg-editar" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
+        <button class="pg-desativar" onclick="alternarProf(${p.id}, ${inativo}, carregarProfessores)">${inativo ? 'Reativar' : 'Desativar'}</button>
+        <button class="pg-excluir" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></div></td></tr>`;
 }
 function renderProfessores() {
     const f = +$('filtroEscolaProf').value || null;
