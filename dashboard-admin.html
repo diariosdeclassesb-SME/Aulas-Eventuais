@@ -86,11 +86,20 @@
                 </form>
             </div>
             <div class="card">
-                <h2>📋 Professores e Gestores</h2>
+                <h2>🔎 Filtrar</h2>
                 <div class="form-group"><select id="filtroEscolaProf"></select></div>
-                <small style="color:#718096;display:block;margin-bottom:10px;">★ = Escola Sede (onde tem mais aulas). 📝 = tem observação (passe o mouse).</small>
-                <div class="table-container"><table class="data-table" id="tabelaProfessores">
-                    <thead><tr><th>Nome</th><th>Vínculo</th><th>Escolas</th><th>Disciplinas</th><th></th></tr></thead><tbody></tbody>
+                <small style="color:#718096;display:block;">★ = Escola Sede (onde tem mais aulas). 📝 = tem observação (passe o mouse).</small>
+            </div>
+            <div class="card">
+                <h2>👩‍🏫 Professores <span class="contador" id="contProf"></span></h2>
+                <div class="table-container"><table class="data-table lista-pg" id="tabelaProfessores">
+                    <thead><tr><th>Nome</th><th>Vínculo</th><th>Escolas</th><th>Disciplinas</th><th>Ações</th></tr></thead><tbody></tbody>
+                </table></div>
+            </div>
+            <div class="card">
+                <h2>🏛 Gestores <span class="contador" id="contGestor"></span></h2>
+                <div class="table-container"><table class="data-table lista-pg" id="tabelaGestores">
+                    <thead><tr><th>Nome</th><th>Cargo</th><th>Escolas</th><th>Ações</th></tr></thead><tbody></tbody>
                 </table></div>
             </div>
         </div>
