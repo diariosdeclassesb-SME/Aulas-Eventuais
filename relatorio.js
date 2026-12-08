@@ -257,9 +257,9 @@ function baixarCSV(nome, cabecalho, rows) {
     URL.revokeObjectURL(a.href);
 }
 
-// Carrega o logo (aceita o nome com espaços ou com "_"); se não achar, o PDF sai sem logo
+// Carrega o logo (arquivo "Santa Branca Logo.png", com espaços); se não achar, o PDF sai sem logo
 async function carregarLogo() {
-    for (const arq of ['Santa Branca Logo.png', 'Santa Branca Logo.png']) {
+    for (const arq of ['Santa Branca Logo.png']) {
         try {
             const r = await fetch(encodeURI(arq));
             if (!r.ok) continue;
@@ -332,38 +332,22 @@ $('btnPDF').addEventListener('click', () => {
     gerarPDF(async () => {
         const nome = $('filtroProfessor').selectedOptions[0].text;
         const { ini, fim } = periodo();
-        const t = totaisFicha(lista);
-        const dias = resumoPorDia(lista);
-        const escola = escolaPDF();
-        const { doc, y } = await novoPDF('FICHA DO PROFESSOR EVENTUAL',
-            [...(escola ? [`Escola: ${escola}`] : []), `Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
+        const dias = resumoPorDia(lista); // cada data aparece uma única vez
+        const { doc, y } = await novoPDF('FICHA DE DIAS TRABALHADOS - PROFESSOR EVENTUAL',
+            [`Professor Eventual: ${nome}`, `Período: ${br(ini)} a ${br(fim)}`]);
 
-        // 1) Dias trabalhados (cada data aparece uma única vez)
+        // Apenas: data, dia da semana e unidade escolar
         doc.autoTable({
-            startY: y, theme: 'grid', styles: { fontSize: 9 }, headStyles: { fillColor: [102, 126, 234] },
-            head: [['Data', 'Dia da semana', 'Escola(s)', 'Aulas no dia']],
-            body: dias.map(d => [br(d.data), diaSemana(d.data), d.escolas, d.aulas]),
-            columnStyles: { 3: { halign: 'center' } }
+            startY: y, theme: 'grid', styles: { fontSize: 10 }, headStyles: { fillColor: [102, 126, 234] },
+            head: [['Data', 'Dia da semana', 'Unidade Escolar']],
+            body: dias.map(d => [br(d.data), diaSemana(d.data), d.escolas]),
+            columnStyles: { 0: { cellWidth: 30, halign: 'center' }, 1: { cellWidth: 40 } }
         });
 
-        // 2) Detalhamento
-        let py = doc.lastAutoTable.finalY + 10;
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-        if (py > 270) { doc.addPage(); py = 20; }
-        doc.text('Detalhamento', 14, py);
-        doc.autoTable({
-            startY: py + 3, theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [102, 126, 234] },
-            head: [['Data', 'Escola', 'Prof. Substituído', 'Disciplina', 'Aulas']],
-            body: lista.map(l => [br(l.data), l.escola, l.ausente, l.disciplina, l.aulas]),
-            columnStyles: { 4: { halign: 'center' } }
-        });
-
-        // 3) Totais
         let fy = doc.lastAutoTable.finalY + 12;
-        if (fy > 270) { doc.addPage(); fy = 20; }
+        if (fy > 275) { doc.addPage(); fy = 20; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-        doc.text(`Dias trabalhados: ${t.dias}`, 14, fy);
-        doc.text(`Total de aulas: ${t.aulas}`, 14, fy + 7);
+        doc.text(`Total de dias trabalhados: ${dias.length}`, 14, fy);
 
         rodapePDF(doc);
         return { doc, arquivo: `Ficha_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
