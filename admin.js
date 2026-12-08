@@ -274,25 +274,70 @@ async function carregarProfessores() {
     cache.professor = await carregarProfs(['efetivo', 'contratado', 'gestor'], true);
     renderProfessores();
 }
+// Estilos da lista de professores e gestores
+(() => {
+    if (document.getElementById('estiloListaProf')) return;
+    const st = document.createElement('style');
+    st.id = 'estiloListaProf';
+    st.textContent = `
+    .lista-pg td { vertical-align: top; padding: 12px 10px; }
+    .lista-pg .pg-nome { font-weight: 600; color: #2d3748; }
+    .lista-pg .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; background: #edf2f7; color: #4a5568; }
+    .chip-sede { background: #ebf8ff; color: #2b6cb0; font-weight: 600; }
+    .chip-disc { background: #f0fff4; color: #276749; }
+    .chip-efetivo { background: #e6fffa; color: #234e52; }
+    .chip-contratado { background: #fffaf0; color: #9c4221; }
+    .chip-gestor { background: #faf5ff; color: #553c9a; font-weight: 600; }
+    .chip-off { background: #e2e8f0; color: #4a5568; margin-left: 6px; }
+    .pg-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pg-acoes button { padding: 4px 10px; font-size: 13px; }
+    .contador { font-size: 14px; font-weight: normal; color: #718096; }
+    .lista-pg .vazio { text-align: center; color: #718096; padding: 20px; }`;
+    document.head.appendChild(st);
+})();
+function linhaProfGestor(p, ehGestor) {
+    const inativo = p.ativo === false;
+    const escs = [...p.professor_escolas].sort((a, b) => (b.sede ? 1 : 0) - (a.sede ? 1 : 0))
+        .map(e => `<span class="chip ${e.sede ? 'chip-sede' : ''}">${e.sede ? '★ ' : ''}${esc(e.escolas?.nome)}</span>`).join('')
+        || '<span style="color:#a0aec0">-</span>';
+    const nome = `<div class="pg-nome">${esc(p.nome)}${inativo ? '<span class="chip chip-off">Desativado</span>' : ''}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</div>`;
+    const vinculo = ehGestor
+        ? `<span class="chip chip-gestor">${esc(p.cargo_gestor || 'Sem tipo')}</span>`
+        : `<span class="chip chip-${esc(p.tipo_vinculo)}">${p.tipo_vinculo === 'efetivo' ? 'Efetivo' : 'Contratado'}</span>`;
+    const discs = p.professor_disciplinas.map(d => `<span class="chip chip-disc">${esc(d.disciplinas?.nome)}</span>`).join('')
+        || '<span style="color:#a0aec0">-</span>';
+    return `<tr style="${inativo ? 'opacity:.6' : ''}">
+        <td>${nome}</td><td>${vinculo}</td>
+        <td><div class="chips">${escs}</div></td>
+        ${ehGestor ? '' : `<td><div class="chips">${discs}</div></td>`}
+        <td><div class="pg-acoes"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
+        <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarProfessores)">${inativo ? 'Reativar' : 'Desativar'}</button>
+        <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></div></td></tr>`;
+}
 function renderProfessores() {
     const f = +$('filtroEscolaProf').value || null;
     const q = semAcento($('buscaProf')?.value || '');
     const mostrarInativos = !!$('chkInativosProf')?.checked;
     const lista = cache.professor.filter(p => (p.ativo !== false || mostrarInativos) &&
         (!f || p.professor_escolas.some(e => e.escola_id === f)) &&
-        (!q || semAcento(p.nome).includes(q) ||
+        (!q || semAcento(p.nome).includes(q) || semAcento(p.cargo_gestor).includes(q) ||
             p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
-    $('tabelaProfessores').querySelector('tbody').innerHTML = lista.map(p => {
-        const escs = [...p.professor_escolas].sort((a, b) => b.sede - a.sede)
-            .map(e => e.sede ? `<b>★ ${esc(e.escolas?.nome)}</b>` : esc(e.escolas?.nome)).join('<br>');
-        const inativo = p.ativo === false;
-        return `<tr style="${inativo ? 'opacity:.6' : ''}"><td>${esc(p.nome)}${inativo ? ' <span style="background:#e2e8f0;color:#4a5568;border-radius:6px;padding:2px 6px;font-size:11px;">Desativado</span>' : ''}${p.observacoes ? ` <span title="${esc(p.observacoes)}">📝</span>` : ''}</td>
-            <td>${vincLabel(p)}</td><td>${escs}</td>
-            <td>${p.professor_disciplinas.map(d => esc(d.disciplinas?.nome)).join(', ') || '-'}</td>
-            <td style="white-space:nowrap"><button class="btn-secondary" onclick="abrirEdicao('professor', ${p.id})">Editar</button>
-            <button class="btn-secondary" onclick="alternarProf(${p.id}, ${inativo}, carregarProfessores)">${inativo ? 'Reativar' : 'Desativar'}</button>
-            <button class="btn-danger" onclick="excluir(${p.id}, carregarProfessores)">Excluir</button></td></tr>`;
-    }).join('');
+    const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+    const gestores = lista.filter(p => p.tipo_vinculo === 'gestor').sort((a, b) => {
+        const ia = CARGOS.indexOf(a.cargo_gestor), ib = CARGOS.indexOf(b.cargo_gestor);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || porNome(a, b);
+    });
+    const professores = lista.filter(p => p.tipo_vinculo !== 'gestor').sort(porNome);
+    const preencher = (idTabela, itens, ehGestor, colunas, vazio) => {
+        $(idTabela).querySelector('tbody').innerHTML = itens.length
+            ? itens.map(p => linhaProfGestor(p, ehGestor)).join('')
+            : `<tr><td colspan="${colunas}" class="vazio">${vazio}</td></tr>`;
+    };
+    preencher('tabelaProfessores', professores, false, 5, 'Nenhum professor encontrado.');
+    preencher('tabelaGestores', gestores, true, 4, 'Nenhum gestor encontrado.');
+    if ($('contProf')) $('contProf').textContent = `(${professores.length})`;
+    if ($('contGestor')) $('contGestor').textContent = `(${gestores.length})`;
 }
 on('filtroEscolaProf', 'change', renderProfessores);
 // Campo de busca por nome ou disciplina (criado aqui, ao lado do filtro de escola)
