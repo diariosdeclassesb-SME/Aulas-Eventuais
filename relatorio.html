@@ -55,7 +55,7 @@
 
             <div class="card" id="divResultado" style="display:none">
                 <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px;">
-                    <h2 style="margin:0">Registros</h2>
+                    <h2 style="margin:0">Ficha do Eventual</h2>
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
                         <button class="btn-secondary" id="btnMarcarTodos" style="display:none">✔ Conferir todos os pendentes</button>
                         <button class="btn-secondary" id="btnPDF">🖨️ PDF</button>
@@ -68,6 +68,7 @@
                         <tbody></tbody>
                     </table>
                 </div>
+                <div id="resumoDias"></div>
                 <div id="totais" style="text-align:right;margin-top:15px;line-height:1.8;"></div>
             </div>
         </div>
@@ -99,6 +100,6 @@
 
     <script src="supabase-client.js?v=7"></script>
     <script src="auth.js?v=7"></script>
-    <script src="relatorio.js?v=7"></script>
+    <script src="relatorio.js?v=8"></script>
 </body>
 </html>
