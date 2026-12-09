@@ -2,6 +2,7 @@
 let escolaAtualId = null;
 let pessoas = []; // professores e gestores desta escola
 let editandoId = null; // id do registro em edição
+let modoAdmin = false; // true quando o administrador abre a página de uma escola
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,8 +13,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const user = await verificarAutenticacao();
     if (!user) return;
     const perfil = await obterPerfil(user.id);
-    if (perfil?.tipo !== 'escola' || !perfil.escola_id) { window.location.href = 'dashboard-admin.html'; return; }
-    escolaAtualId = perfil.escola_id;
+    const qs = new URLSearchParams(window.location.search);
+    if (perfil && perfil.tipo !== 'escola' && qs.get('escola')) {
+        // Administrador editando/excluindo um registro de uma escola (inclusive já conferido)
+        modoAdmin = true;
+        escolaAtualId = parseInt(qs.get('escola'));
+        const aviso = document.createElement('div');
+        aviso.style.cssText = 'background:#ebf4ff;border:1px solid #90cdf4;border-radius:10px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;';
+        aviso.innerHTML = '<span>🛠 <b>Modo administrador:</b> você pode editar e excluir qualquer registro desta escola, mesmo os já conferidos.</span><button type="button" class="btn-secondary" onclick="location.href=\'dashboard-admin.html\'">⬅ Voltar ao painel administrativo</button>';
+        document.querySelector('.container').prepend(aviso);
+    } else if (perfil?.tipo !== 'escola' || !perfil.escola_id) { window.location.href = 'dashboard-admin.html'; return; }
+    else escolaAtualId = perfil.escola_id;
 
     ligarEventos();
     montarGrade();
@@ -21,6 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     atualizarTela();
 
     await Promise.all([carregarDadosBase(), carregarAlertas(), carregarListaEventuais(), carregarEventuaisSelect(), carregarRegistros()]);
+    if (modoAdmin && qs.get('editar')) iniciarEdicao(parseInt(qs.get('editar')));
 });
 
 // ========== DADOS BASE ==========
@@ -362,10 +373,11 @@ async function carregarRegistros() {
         const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
             : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
         const per = a.data_inicio === a.data_fim ? brData(a.data_inicio) : `${brData(a.data_inicio)} a ${brData(a.data_fim)}`;
-        const acoes = pagos
-            ? '<span title="Já conferido pela SME">🔒</span>'
-            : `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${a.id})">Editar</button>
-               <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id})">Cancelar</button>`;
+        const botoes = `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${a.id})">Editar</button>
+               <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id}, ${pagos ? 'true' : 'false'})">Excluir</button>`;
+        const acoes = !pagos ? botoes
+            : modoAdmin ? '<span title="Já conferido pela SME">🔒</span> ' + botoes
+            : '<span title="Já conferido pela SME. Somente o administrador pode alterar.">🔒</span>';
         return `<tr><td>${per}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
             <td>${esc(a.motivo)}</td><td>${quem}</td><td>${aulas || '-'}</td>
             <td>${pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—'}</td>
@@ -373,14 +385,15 @@ async function carregarRegistros() {
     }).join('');
 }
 
-window.cancelarRegistro = async (id) => {
-    const motivo = prompt('Motivo do cancelamento (obrigatório):');
+window.cancelarRegistro = async (id, conferido = false) => {
+    if (conferido && !confirm('Este registro já teve aulas conferidas. Deseja realmente excluí-lo?')) return;
+    const motivo = prompt('Motivo da exclusão (obrigatório; ficará no histórico):');
     if (motivo === null) return;
-    if (!motivo.trim()) return mostrarToast('Informe o motivo do cancelamento.', 'error');
+    if (!motivo.trim()) return mostrarToast('Informe o motivo da exclusão.', 'error');
     const { error } = await window.supabase.rpc('rpc_cancelar_registro', { p_ausencia_id: id, p_motivo: motivo.trim() });
     if (error) return mostrarToast(error.message, 'error');
     if (editandoId === id) sairEdicao(true);
-    mostrarToast('Registro cancelado.', 'warning');
+    mostrarToast('Registro excluído (fica guardado no histórico).', 'warning');
     carregarRegistros(); carregarAlertas(); carregarEventuaisSelect();
 };
 
