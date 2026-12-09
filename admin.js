@@ -368,8 +368,9 @@ const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036
     if (!sel || $('buscaProf')) return;
     const busca = document.createElement('div');
     busca.className = 'form-group';
-    busca.innerHTML = '<input type="text" id="buscaProf" placeholder="🔍 Buscar por nome ou disciplina...">' +
+    busca.innerHTML = '<input type="text" id="buscaProf" placeholder="🔍 Buscar por nome ou disciplina..." style="max-width:340px">' +
         '<label style="font-weight:normal;display:block;margin-top:8px;"><input type="checkbox" id="chkInativosProf" style="width:auto"> Mostrar desativados</label>';
+    sel.style.maxWidth = '340px';
     sel.parentElement.before(busca);
     $('buscaProf').addEventListener('input', renderProfessores);
     $('chkInativosProf').addEventListener('change', renderProfessores);
