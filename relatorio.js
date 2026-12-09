@@ -50,6 +50,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (error) throw error;
         $('filtroProfessor').innerHTML = '<option value="">Selecione...</option>' +
             (ev || []).map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+
+        // Vindo do Painel do Ciclo: ?prof=ID&ini=AAAA-MM-DD&fim=AAAA-MM-DD abre a ficha já preenchida
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.get('ini') && qs.get('fim')) {
+            const v = `${qs.get('ini')}|${qs.get('fim')}`;
+            if ([...$('selCiclo').options].some(o => o.value === v)) $('selCiclo').value = v;
+            $('dataIni').value = qs.get('ini'); $('dataFim').value = qs.get('fim');
+        }
+        const pid = qs.get('prof');
+        if (pid && [...$('filtroProfessor').options].some(o => o.value === pid)) {
+            $('filtroProfessor').value = pid;
+            buscarFicha();
+        }
     } catch (e) {
         console.error(e);
         mostrarToast('Erro ao carregar a página: ' + (e.message || e), 'error');
