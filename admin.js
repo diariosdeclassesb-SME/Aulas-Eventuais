@@ -692,7 +692,7 @@ function renderRegistrosAdmin() {
         const situacao = a.cancelado ? `<span style="color:#c53030">❌ Cancelado${a.motivoCancel ? ' — ' + esc(a.motivoCancel) : ''}</span>`
             : a.pagos ? (a.pagos === a.totalDias ? '🔒 Conferido' : '🔒 Parcial') : '—';
         // O administrador pode editar e excluir sempre, inclusive registros já conferidos
-        const acao = a.cancelado ? '' : `<button class="btn-secondary" onclick="editarRegistroAdmin(${a.id}, ${a.escolaId})">Editar</button>
+        const acao = a.cancelado ? '' : `<button class="btn-secondary" onclick="editarRegistroAdmin(${a.id}, ${a.escolaId}, ${a.pagos ? 'true' : 'false'})">Editar</button>
             <button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id}, ${a.pagos ? 'true' : 'false'})">Excluir</button>`;
         const per = a.ini === a.fim ? br(a.ini) : `${br(a.ini)} a ${br(a.fim)}`;
         return `<tr style="${a.cancelado ? 'opacity:.6' : ''}"><td>${per}</td><td>${esc(a.escola)}</td>
@@ -793,12 +793,13 @@ async function pdfAusencias(porProfessor) {
 }
 
 // Abre o formulário da escola no modo administrador, já com o registro carregado para edição
-window.editarRegistroAdmin = (id, escolaId) => {
+window.editarRegistroAdmin = (id, escolaId, conferido = false) => {
+    if (conferido && !confirm('Este registro já teve aulas conferidas. Ao salvar a edição, o registro é refeito e as aulas voltam a ficar PENDENTES de conferência. Deseja continuar?')) return;
     window.location.href = `dashboard-escola.html?escola=${escolaId}&editar=${id}`;
 };
 
 window.cancelarRegistroAdmin = async (id, conferido = false) => {
-    if (conferido && !confirm('Este registro já teve aulas conferidas. Deseja realmente excluí-lo?')) return;
+    if (conferido && !confirm('Este registro já teve aulas conferidas. Ao excluí-lo, essas aulas deixam de contar nos relatórios. Deseja realmente excluí-lo?')) return;
     const motivo = prompt('Motivo da exclusão (obrigatório; ficará no histórico):');
     if (motivo === null) return;
     if (!motivo.trim()) return mostrarToast('Informe o motivo.', 'error');
