@@ -319,6 +319,23 @@ async function gerarPDF(construir) {
     }
 }
 
+// Campos de assinatura: gestor da unidade escolar e professor eventual
+function assinaturasPDF(doc, y, nomeProf) {
+    if (y > 245) { doc.addPage(); y = 40; }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text('Data: ____ / ____ / ________', 14, y);
+    const ly = y + 22;
+    doc.setLineWidth(0.3);
+    doc.line(14, ly, 95, ly);
+    doc.line(115, ly, 196, ly);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Gestor da Unidade Escolar', 54.5, ly + 5, { align: 'center' });
+    doc.text('Professor Eventual', 155.5, ly + 5, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text('(assinatura e carimbo)', 54.5, ly + 10, { align: 'center' });
+    doc.text(nomeProf, 155.5, ly + 10, { align: 'center', maxWidth: 80 });
+}
+
 // ---------- RELATÓRIO 1: DIAS TRABALHADOS (pontuação) ----------
 // Só data, dia da semana e unidade escolar. Sem aulas e sem professor substituído.
 // Usa TODOS os registros do período (ignora o filtro de situação), para a contagem de dias ficar completa.
@@ -343,6 +360,7 @@ $('btnPDFDias').addEventListener('click', () => {
         if (fy > 275) { doc.addPage(); fy = 20; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
         doc.text(`Total de dias trabalhados: ${dias.length}`, 14, fy);
+        assinaturasPDF(doc, fy + 18, nome);
 
         rodapePDF(doc);
         return { doc, arquivo: `Dias_Trabalhados_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
@@ -373,6 +391,7 @@ $('btnPDFAulas').addEventListener('click', () => {
         if (fy > 275) { doc.addPage(); fy = 20; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
         doc.text(`Total de aulas no período: ${t.aulas}`, 14, fy);
+        assinaturasPDF(doc, fy + 18, nome);
 
         rodapePDF(doc);
         return { doc, arquivo: `Aulas_Periodo_${nomeArquivo(nome)}_${ini}_a_${fim}.pdf` };
