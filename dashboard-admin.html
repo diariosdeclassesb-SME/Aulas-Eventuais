@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin - SME Santa Branca</title>
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.1/jspdf.plugin.autotable.min.js"></script>
@@ -40,7 +40,7 @@
         <div id="tab-painel" class="tab-content active">
             <div class="card">
                 <h2>📊 Painel do Ciclo</h2>
-                <div class="form-group"><label>Ciclo de pagamento (20 a 19):</label><select id="selCicloPainel"></select></div>
+                <div class="form-group"><label>Ciclo de pagamento (20 a 19):</label><select id="selCicloPainel" style="width:auto;min-width:190px;max-width:260px;"></select></div>
                 <div id="painelConteudo">Carregando...</div>
             </div>
         </div>
@@ -76,7 +76,7 @@
                 </form>
             </div>
             <div class="card">
-                <details id="detEventuais" open>
+                <details id="detEventuais">
                 <summary class="resumo-retratil"><h2>📋 Lista de Eventuais <span class="contador" id="contEv"></span></h2></summary>
                 <div class="table-container"><table class="data-table" id="tabelaEventuais">
                     <thead><tr><th>Nome</th><th>Contato</th><th>Categorias</th><th>Disciplinas</th><th></th></tr></thead><tbody></tbody>
@@ -100,7 +100,7 @@
                 <small style="color:#718096;display:block;">★ = Escola Sede (onde tem mais aulas). 📝 = tem observação (passe o mouse).</small>
             </div>
             <div class="card">
-                <details id="detProfessores" open>
+                <details id="detProfessores">
                 <summary class="resumo-retratil"><h2>👩‍🏫 Professores <span class="contador" id="contProf"></span></h2></summary>
                 <div class="table-container"><table class="data-table lista-pg" id="tabelaProfessores">
                     <thead><tr><th>Nome</th><th>Vínculo</th><th>Escolas</th><th>Disciplinas</th><th>Ações</th></tr></thead><tbody></tbody>
@@ -108,7 +108,7 @@
                 </details>
             </div>
             <div class="card">
-                <details id="detGestores" open>
+                <details id="detGestores">
                 <summary class="resumo-retratil"><h2>🏛 Gestores <span class="contador" id="contGestor"></span></h2></summary>
                 <div class="table-container"><table class="data-table lista-pg" id="tabelaGestores">
                     <thead><tr><th>Nome</th><th>Cargo</th><th>Escolas</th><th>Ações</th></tr></thead><tbody></tbody>
@@ -145,7 +145,7 @@
                     <input type="text" id="motivoNome" placeholder="Ex.: Doação de Sangue" required>
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
-                <details open style="margin-top:15px">
+                <details style="margin-top:15px">
                     <summary class="resumo-retratil"><h3 style="margin:0;font-size:16px;">📋 Motivos cadastrados <span class="contador" id="contMot"></span></h3></summary>
                     <table class="data-table" id="tabelaMotivos"><tbody></tbody></table>
                 </details>
@@ -156,7 +156,7 @@
                     <input type="text" id="disciplinaNome" placeholder="Ex.: Informática" required>
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
-                <details open style="margin-top:15px">
+                <details style="margin-top:15px">
                     <summary class="resumo-retratil"><h3 style="margin:0;font-size:16px;">📋 Disciplinas cadastradas <span class="contador" id="contDisc"></span></h3></summary>
                     <table class="data-table" id="tabelaDisciplinas"><tbody></tbody></table>
                 </details>
@@ -202,8 +202,8 @@
         </div>
     </div>
 
-    <script src="supabase-client.js?v=8"></script>
-    <script src="auth.js?v=8"></script>
-    <script src="admin.js?v=8"></script>
+    <script src="supabase-client.js?v=9"></script>
+    <script src="auth.js?v=9"></script>
+    <script src="admin.js?v=9"></script>
 </body>
 </html>
