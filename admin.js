@@ -92,11 +92,13 @@ function camposProf(px, eventual, item) {
     } else {
         const eSel = (item?.professor_escolas || []).map(e => e.escola_id);
         const sede = (item?.professor_escolas || []).find(e => e.sede)?.escola_id;
-        h += `<div class="form-group"><label>Tipo de cadastro:</label><select id="${px}Tipo" onchange="toggleCargo('${px}')">${Object.entries(VINCULOS).map(([v, t]) =>
+        h = `<div style="display:flex;gap:15px;flex-wrap:wrap;align-items:flex-end;">
+            <div style="flex:1 1 260px;max-width:340px;">${h}</div>
+            <div class="form-group" style="flex:1 1 180px;max-width:230px;"><label>Tipo de cadastro:</label><select id="${px}Tipo" onchange="toggleCargo('${px}')">${Object.entries(VINCULOS).map(([v, t]) =>
                 `<option value="${v}" ${item?.tipo_vinculo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-            <div class="form-group" id="${px}CargoBox" style="display:${item?.tipo_vinculo === 'gestor' ? 'block' : 'none'}"><label>Tipo de gestor:</label><select id="${px}Cargo">${CARGOS.map(c => `<option value="${c}" ${item?.cargo_gestor === c ? 'selected' : ''}>${c.replace('Diretor ', '')}</option>`).join('')}</select></div>
+            <div class="form-group" id="${px}CargoBox" style="flex:1 1 170px;max-width:210px;display:${item?.tipo_vinculo === 'gestor' ? 'block' : 'none'}"><label>Tipo de gestor:</label><select id="${px}Cargo">${CARGOS.map(c => `<option value="${c}" ${item?.cargo_gestor === c ? 'selected' : ''}>${c.replace('Diretor ', '')}</option>`).join('')}</select></div></div>
             <div class="form-group"><label>Escolas onde atua (marque todas; deixe em branco se estiver afastado e sem escola):</label>${checks(px + 'Esc', escolas, eSel)}</div>
-            <div class="form-group"><label>Escola Sede (onde tem mais aulas):</label><select id="${px}Sede">
+            <div class="form-group" style="max-width:340px;"><label>Escola Sede (onde tem mais aulas):</label><select id="${px}Sede">
                 <option value="">Selecione...</option><option value="none" ${item && !sede ? 'selected' : ''}>Sem sede (afastado)</option>${escolas.map(e =>
                 `<option value="${e.id}" ${e.id === sede ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>`;
     }
@@ -235,6 +237,7 @@ function renderEventuais() {
     const lista = cache.eventual.filter(p => (p.ativo !== false || mostrarInativos) &&
         (!q || semAcento(p.nome).includes(q) ||
             p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
+    if (q && $('detEventuais')) $('detEventuais').open = true; // abre ao buscar
     if ($('contEv')) $('contEv').textContent = `(${lista.length})`;
     $('tabelaEventuais').querySelector('tbody').innerHTML = lista.map(p => {
         const inativo = p.ativo === false;
@@ -351,6 +354,7 @@ function renderProfessores() {
             : `<tr><td colspan="${colunas}" class="vazio">${vazio}</td></tr>`;
     };
     if ((q || f) && $('detProfessores')) $('detProfessores').open = true; // abre ao buscar/filtrar
+    if ((q || f) && $('detGestores')) $('detGestores').open = true;
     preencher('tabelaProfessores', professores, false, 5, 'Nenhum professor encontrado.');
     preencher('tabelaGestores', gestores, true, 4, 'Nenhum gestor encontrado.');
     if ($('contProf')) $('contProf').textContent = `(${professores.length})`;
@@ -584,7 +588,7 @@ async function carregarPainel() {
     const tabela = (cab, linhas) => linhas.length
         ? `<div class="table-container"><table class="data-table"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`
         : '<p style="color:#718096;font-size:14px;">Nada neste ciclo.</p>';
-    const bloco = (titulo, qtd, conteudo, aberto = true) => `<details class="bloco-retratil" ${aberto ? 'open' : ''}>
+    const bloco = (titulo, qtd, conteudo, aberto = false) => `<details class="bloco-retratil" ${aberto ? 'open' : ''}>
         <summary class="resumo-retratil"><h3>${titulo} <span class="contador">(${qtd})</span></h3></summary>${conteudo}</details>`;
 
     // Link para a Ficha Individual do eventual (abre em Relatórios já com o professor e o período)
