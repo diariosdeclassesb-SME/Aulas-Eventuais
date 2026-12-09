@@ -24,19 +24,21 @@
         .ev-tel { font-size: 12px; }
         .secao { font-size: 16px; color: #4a5568; margin: 25px 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
         .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .dia-container { background: #f7fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e2e8f0; display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; }
+        .dia-container { background: #f7fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e2e8f0; display: grid; grid-template-columns: 150px 72px 72px 72px auto; justify-content: start; gap: 8px; align-items: end; }
         .dia-container label { font-size: 11px; margin: 0 0 3px; }
         .btn-remover-dia { background: #f56565; color: white; border: none; padding: 10px 12px; border-radius: 6px; cursor: pointer; }
         .linha-gerar { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; background: #ebf4ff; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
         .linha-gerar > div { flex: 1; min-width: 90px; }
         .linha-gerar label { font-size: 11px; margin: 0 0 3px; }
-        .semana-linha { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 6px; align-items: center; font-size: 14px; }
+        .semana-linha { display: grid; grid-template-columns: 100px 72px 72px 72px; justify-content: start; gap: 8px; margin-bottom: 6px; align-items: center; font-size: 14px; }
         /* Destaque: eventuais com 10 dias ou mais (faixa no topo) */
         .card-destaque { margin-bottom: 20px; border: 1px solid #f3d5c4; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
         .card-destaque h3 { background: #fdf0e8; color: #9c5a3c; border-bottom: 1px solid #f3d5c4; font-size: 18px; padding: 14px; }
         .card-destaque .lista-alertas { max-height: 230px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; padding: 12px; }
         .card-destaque .item-alerta { margin-bottom: 0; font-size: 15px; }
         .card-destaque .alerta-vazio { grid-column: 1 / -1; }
+        .semana-linha input, .dia-container input[type=number] { width: 72px; padding: 5px 8px !important; text-align: center; }
+        .semana-linha input::placeholder { font-size: 11px; }
         /* Formulário compacto */
         .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; }
         .linha-sub { display: grid; grid-template-columns: minmax(190px, 1fr) 2fr; gap: 0 12px; align-items: start; }
@@ -46,7 +48,7 @@
         #formRegistro .secao { margin: 12px 0 8px; font-size: 15px; }
         @media (max-width: 900px) { .linha-sub { grid-template-columns: 1fr; } }
         @media (max-width: 900px) { .layout-escola { flex-direction: column; } .coluna-alertas { width: 100%; position: static; } .grid2 { grid-template-columns: 1fr; } }
-        @media (max-width: 600px) { .dia-container { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 600px) { .dia-container { grid-template-columns: 1fr 1fr; } .semana-linha input, .dia-container input[type=number] { width: 100%; } }
     </style>
 </head>
 <body class="dashboard-body">
@@ -133,17 +135,14 @@
                                 <input type="date" id="ausenciaIni" required>
                             </div>
                             <div class="form-group">
-                                <label title="Se a ausência for de 1 dia, use a mesma data da inicial">Data final (1 dia = igual à inicial):</label>
+                                <label title="Se a ausência for de 1 dia, use a mesma data da inicial">Data final:</label>
                                 <input type="date" id="ausenciaFim" required>
                             </div>
                             <div class="form-group">
                                 <label>Motivo:</label>
                                 <select id="ausenciaMotivo" required><option value="">Carregando...</option></select>
                             </div>
-                            <div class="form-group">
-                                <label>Qtd. de aulas (opcional):</label>
-                                <input type="number" id="ausenciaQtdAulas" min="1">
-                            </div>
+                            <input type="number" id="ausenciaQtdAulas" min="1" hidden>
                             <div class="form-group">
                                 <label>Houve substituto?</label>
                                 <select id="houveSubstituto">
