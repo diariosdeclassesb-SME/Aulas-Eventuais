@@ -6,97 +6,6 @@
     <title>Login - Sistema de Registro de Ausências e Aulas Eventuais</title>
     <link rel="stylesheet" href="style.css">
 
-    <!-- Melhorias do formulário: ícones, mostrar/ocultar senha e foco.
-         Fica depois do style.css para sobrescrever o que for necessário.
-         Se preferir, pode mover este bloco para dentro do style.css. -->
-    <style>
-        /* Rótulo com ícone SVG */
-        .login-box .form-group label {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .login-box .form-group label svg {
-            width: 16px;
-            height: 16px;
-            flex-shrink: 0;
-            color: #8591a8;
-            transition: color 0.2s ease;
-        }
-
-        /* Ícone do rótulo ganha destaque quando o campo está em foco */
-        .login-box .form-group:focus-within label svg {
-            color: #667eea;
-        }
-
-        /* Foco nos campos */
-        .login-box .login-input {
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .login-box .login-input:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.18);
-        }
-
-        /* Campo de senha com botão de olho */
-        .input-wrapper {
-            position: relative;
-        }
-
-        .input-wrapper .login-input {
-            padding-right: 48px;
-        }
-
-        .toggle-senha {
-            position: absolute;
-            top: 50%;
-            right: 8px;
-            transform: translateY(-50%);
-            width: 34px;
-            height: 34px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 0;
-            border: none;
-            border-radius: 8px;
-            background: transparent;
-            color: #8591a8;
-            cursor: pointer;
-            transition: color 0.2s ease, background-color 0.2s ease;
-        }
-
-        .toggle-senha:hover {
-            color: #667eea;
-            background-color: rgba(102, 126, 234, 0.08);
-        }
-
-        .toggle-senha:focus-visible {
-            outline: none;
-            color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.35);
-        }
-
-        .toggle-senha svg {
-            width: 20px;
-            height: 20px;
-        }
-
-        /* Alterna entre olho aberto e olho riscado */
-        .toggle-senha .icon-eye-off { display: none; }
-        .toggle-senha[aria-pressed="true"] .icon-eye { display: none; }
-        .toggle-senha[aria-pressed="true"] .icon-eye-off { display: block; }
-
-        /* Foco por teclado no botão de entrar */
-        .login-box .btn-login:focus-visible {
-            outline: none;
-            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.35);
-        }
-    </style>
-
     <!-- Carrega o Supabase SDK primeiro -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -163,7 +72,7 @@
             </form>
 
             <div class="login-footer">
-                <p>Sistema exclusivo para uso da</p>
+                <p>Desenvolvido pelo Centro Técnico e Pedagógico da</p>
                 <p class="text-small">Secretaria Municipal de Educação</p>
             </div>
         </div>
