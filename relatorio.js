@@ -180,7 +180,7 @@ function totaisFicha(lista) {
 }
 function atualizarTotais() {
     const t = totaisFicha(visiveis());
-    $('totais').innerHTML = `<b>Total de aulas:</b> ${t.aulas} &nbsp;|&nbsp; <b>Dias trabalhados (sem repetir):</b> ${t.dias}<br>
+    $('totais').innerHTML = `<b>Total de aulas:</b> ${t.aulas}<br>
         <span style="color:#38a169"><b>Conferidas:</b> ${t.pagas}</span> &nbsp;|&nbsp;
         <span style="color:#dd6b20"><b>Pendentes:</b> ${t.pendentes}</span>`;
 }
