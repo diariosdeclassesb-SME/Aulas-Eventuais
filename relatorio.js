@@ -410,7 +410,7 @@ $('btnPDFRH').addEventListener('click', () => {
     if (!resumoRH.length) return mostrarToast('Gere a lista antes.', 'warning');
     gerarPDF(async () => {
         const { ini, fim } = periodo();
-        const { doc, y } = await novoPDF('LISTA DE AULAS EVENTUAIS - RH', [`Período: ${br(ini)} a ${br(fim)}`]);
+        const { doc, y } = await novoPDF('QUANTIDADE DE AULAS DADAS POR PROFESSOR EVENTUAL', [`Período: ${br(ini)} a ${br(fim)}`]);
         // Apenas o nome do professor e a quantidade de aulas dadas no período
         doc.autoTable({
             startY: y, theme: 'grid', styles: { fontSize: 10 }, headStyles: { fillColor: [102, 126, 234] },
