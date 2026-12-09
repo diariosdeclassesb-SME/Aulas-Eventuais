@@ -4,8 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin - SME Santa Branca</title>
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.1/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body class="dashboard-body">
     <header class="main-header">
@@ -52,6 +54,11 @@
                     <div class="form-group"><label>Escola:</label><select id="selEscolaReg"></select></div>
                     <div class="form-group"><label>&nbsp;</label><label style="font-weight:normal"><input type="checkbox" id="chkCancelados" style="width:auto"> Incluir cancelados</label></div>
                 </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:15px;">
+                    <div class="form-group" style="margin:0;min-width:260px;flex:1;max-width:380px;"><label>Professor ausente:</label><select id="selProfReg"><option value="">Todos</option></select></div>
+                    <button type="button" class="btn-secondary" id="btnPdfGeral">🖨️ PDF geral</button>
+                    <button type="button" class="btn-secondary" id="btnPdfProf">🖨️ PDF do professor selecionado</button>
+                </div>
                 <div class="table-container"><table class="data-table" id="tabelaRegistrosAdmin">
                     <thead><tr><th>Período</th><th>Escola</th><th>Prof. ausente</th><th>Motivo</th><th>Substituto</th><th>Aulas</th><th>Situação</th><th></th></tr></thead><tbody></tbody>
                 </table></div>
@@ -69,10 +76,12 @@
                 </form>
             </div>
             <div class="card">
-                <h2>📋 Lista de Eventuais</h2>
+                <details id="detEventuais" open>
+                <summary class="resumo-retratil"><h2>📋 Lista de Eventuais <span class="contador" id="contEv"></span></h2></summary>
                 <div class="table-container"><table class="data-table" id="tabelaEventuais">
                     <thead><tr><th>Nome</th><th>Contato</th><th>Categorias</th><th>Disciplinas</th><th></th></tr></thead><tbody></tbody>
                 </table></div>
+                </details>
             </div>
         </div>
 
@@ -99,10 +108,12 @@
                 </details>
             </div>
             <div class="card">
-                <h2>🏛 Gestores <span class="contador" id="contGestor"></span></h2>
+                <details id="detGestores" open>
+                <summary class="resumo-retratil"><h2>🏛 Gestores <span class="contador" id="contGestor"></span></h2></summary>
                 <div class="table-container"><table class="data-table lista-pg" id="tabelaGestores">
                     <thead><tr><th>Nome</th><th>Cargo</th><th>Escolas</th><th>Ações</th></tr></thead><tbody></tbody>
                 </table></div>
+                </details>
             </div>
         </div>
 
@@ -111,8 +122,10 @@
             <div class="card">
                 <h2>➕ Nova Escola</h2>
                 <form id="formEscola">
-                    <div class="form-group"><label>Nome da Escola:</label><input type="text" id="escolaNome" required></div>
-                    <div class="form-group"><label>E-mail:</label><input type="email" id="escolaEmail"></div>
+                    <div style="display:flex;gap:15px;flex-wrap:wrap;align-items:flex-end;">
+                        <div class="form-group" style="flex:1 1 280px;max-width:420px;"><label>Nome da Escola:</label><input type="text" id="escolaNome" required></div>
+                        <div class="form-group" style="flex:1 1 240px;max-width:340px;"><label>E-mail:</label><input type="email" id="escolaEmail"></div>
+                    </div>
                     <button type="submit" class="btn-primary">Cadastrar</button>
                 </form>
             </div>
@@ -132,7 +145,10 @@
                     <input type="text" id="motivoNome" placeholder="Ex.: Doação de Sangue" required>
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
-                <table class="data-table" id="tabelaMotivos" style="margin-top:15px"><tbody></tbody></table>
+                <details open style="margin-top:15px">
+                    <summary class="resumo-retratil"><h3 style="margin:0;font-size:16px;">📋 Motivos cadastrados <span class="contador" id="contMot"></span></h3></summary>
+                    <table class="data-table" id="tabelaMotivos"><tbody></tbody></table>
+                </details>
             </div>
             <div class="card">
                 <h2>➕ Nova Disciplina</h2>
@@ -140,7 +156,10 @@
                     <input type="text" id="disciplinaNome" placeholder="Ex.: Informática" required>
                     <button type="submit" class="btn-primary">Adicionar</button>
                 </form>
-                <table class="data-table" id="tabelaDisciplinas" style="margin-top:15px"><tbody></tbody></table>
+                <details open style="margin-top:15px">
+                    <summary class="resumo-retratil"><h3 style="margin:0;font-size:16px;">📋 Disciplinas cadastradas <span class="contador" id="contDisc"></span></h3></summary>
+                    <table class="data-table" id="tabelaDisciplinas"><tbody></tbody></table>
+                </details>
             </div>
         </div>
         <!-- Histórico -->
@@ -183,8 +202,8 @@
         </div>
     </div>
 
-    <script src="supabase-client.js?v=7"></script>
-    <script src="auth.js?v=7"></script>
-    <script src="admin.js?v=7"></script>
+    <script src="supabase-client.js?v=8"></script>
+    <script src="auth.js?v=8"></script>
+    <script src="admin.js?v=8"></script>
 </body>
 </html>
