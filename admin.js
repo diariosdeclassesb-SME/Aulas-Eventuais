@@ -79,12 +79,14 @@ const marcados = (name) => [...document.querySelectorAll(`input[name="${name}"]:
 // px = prefixo dos ids ('nv' = cadastro novo, 'ed' = edição)
 function camposProf(px, eventual, item) {
     const dSel = (item?.professor_disciplinas || []).map(d => d.disciplina_id);
-    let h = campo(px + 'Nome', 'Nome completo:', item?.nome);
+    let h = eventual ? '' : campo(px + 'Nome', 'Nome completo:', item?.nome);
 
     if (eventual) {
         const cSel = (item?.professor_categorias || []).map(c => c.categoria);
         const cls = Object.fromEntries((item?.professor_categorias || []).map(c => [c.categoria, c.classificacao]));
-        h += campo(px + 'Tel', 'Telefone / WhatsApp:', item?.telefone) +
+        h += `<div style="display:flex;gap:15px;flex-wrap:wrap;align-items:flex-end;">
+            <div style="flex:1 1 260px;max-width:380px;">${campo(px + 'Nome', 'Nome completo:', item?.nome)}</div>
+            <div style="flex:1 1 170px;max-width:220px;">${campo(px + 'Tel', 'Telefone / WhatsApp:', item?.telefone)}</div></div>` +
             `<div class="form-group"><label>Categorias em que atua (e posição na classificação):</label>${CATS.map(c =>
                 `<label style="display:inline-block;margin-right:14px;font-weight:normal;"><input type="checkbox" name="${px}Cat" value="${c}" ${cSel.includes(c) ? 'checked' : ''} style="width:auto"> ${c}</label> <input type="number" min="1" id="${px}Class${CATS.indexOf(c)}" value="${cls[c] ?? ''}" placeholder="posição" title="Posição na lista de classificação" style="width:95px;padding:4px 8px;margin:0 14px 6px 0">`).join('')}</div>`;
     } else {
@@ -205,6 +207,7 @@ on('formEscola', 'submit', async (e) => {
 async function carregarDisciplinas() {
     const { data } = await window.supabase.from('disciplinas').select('*').order('nome');
     disciplinas = data || [];
+    if ($('contDisc')) $('contDisc').textContent = `(${disciplinas.length})`;
     $('tabelaDisciplinas').querySelector('tbody').innerHTML = disciplinas.map(d => `
         <tr><td style="${d.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(d.nome)}</td>
         <td style="text-align:right"><button class="btn-secondary" onclick="renomearDisciplina(${d.id})">Editar</button> <button class="btn-secondary" onclick="alternarDisciplina(${d.id}, ${!d.ativo})">${d.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
@@ -232,6 +235,7 @@ function renderEventuais() {
     const lista = cache.eventual.filter(p => (p.ativo !== false || mostrarInativos) &&
         (!q || semAcento(p.nome).includes(q) ||
             p.professor_disciplinas.some(d => semAcento(d.disciplinas?.nome).includes(q))));
+    if ($('contEv')) $('contEv').textContent = `(${lista.length})`;
     $('tabelaEventuais').querySelector('tbody').innerHTML = lista.map(p => {
         const inativo = p.ativo === false;
         return `
@@ -376,6 +380,7 @@ on('formProfessor', 'submit', async (e) => {
 async function carregarMotivos() {
     const { data } = await window.supabase.from('motivos_ausencia').select('*').order('nome');
     cache.motivo = data || [];
+    if ($('contMot')) $('contMot').textContent = `(${cache.motivo.length})`;
     $('tabelaMotivos').querySelector('tbody').innerHTML = cache.motivo.map(m => `
         <tr><td style="${m.ativo ? '' : 'color:#a0aec0;text-decoration:line-through'}">${esc(m.nome)}</td>
         <td style="text-align:right"><button class="btn-secondary" onclick="abrirEdicao('motivo', ${m.id})">Editar</button>
@@ -530,6 +535,9 @@ async function iniciarNovasAbas() {
         escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
     on('selCicloPainel', 'change', carregarPainel);
     ['selCicloReg', 'selEscolaReg', 'chkCancelados'].forEach(id => on(id, 'change', carregarRegistrosAdmin));
+    on('selProfReg', 'change', renderRegistrosAdmin);
+    on('btnPdfGeral', 'click', () => pdfAusencias(false));
+    on('btnPdfProf', 'click', () => pdfAusencias(true));
     on('btnBackupJson', 'click', () => fazerBackup('json'));
     on('btnBackupCsv', 'click', () => fazerBackup('csv'));
     document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
@@ -541,11 +549,33 @@ async function iniciarNovasAbas() {
 }
 
 // ===== PAINEL DO CICLO =====
+(() => {
+    const st = document.createElement('style');
+    st.textContent = `
+    .bloco-retratil { margin-bottom: 22px; }
+    .bloco-retratil > summary h3 { margin: 0; font-size: 17px; }
+    .bloco-retratil > summary .contador { font-size: 14px; }
+    .link-ficha { color: #5a67d8; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .link-ficha:hover { text-decoration: underline; }`;
+    document.head.appendChild(st);
+})();
+
+// Abre a aba Registros já filtrada pela escola e pelo ciclo do painel
+window.verRegistrosEscola = (escolaId, ciclo) => {
+    $('selCicloReg').value = ciclo;
+    $('selEscolaReg').value = escolaId;
+    $('selProfReg').value = '';
+    document.querySelector('.tab-btn[data-tab="registros"]').click();
+    window.scrollTo(0, 0);
+};
+
 async function carregarPainel() {
     const box = $('painelConteudo');
     const [ini, fim] = $('selCicloPainel').value.split('|');
     box.textContent = 'Carregando...';
-    const { data, error } = await window.supabase.rpc('rpc_painel_ciclo', { p_inicio: ini, p_fim: fim });
+    const [{ data, error }, rh] = await Promise.all([
+        window.supabase.rpc('rpc_painel_ciclo', { p_inicio: ini, p_fim: fim }),
+        window.supabase.rpc('rpc_relatorio_rh', { p_inicio: ini, p_fim: fim })]);
     if (error) { box.innerHTML = `<p style="color:#c53030">${esc(error.message)}. Verifique se o migracao_6.sql foi executado.</p>`; return; }
 
     const t = data.totais;
@@ -554,13 +584,38 @@ async function carregarPainel() {
     const tabela = (cab, linhas) => linhas.length
         ? `<div class="table-container"><table class="data-table"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`
         : '<p style="color:#718096;font-size:14px;">Nada neste ciclo.</p>';
+    const bloco = (titulo, qtd, conteudo, aberto = true) => `<details class="bloco-retratil" ${aberto ? 'open' : ''}>
+        <summary class="resumo-retratil"><h3>${titulo} <span class="contador">(${qtd})</span></h3></summary>${conteudo}</details>`;
+
+    // Link para a Ficha Individual do eventual (abre em Relatórios já com o professor e o período)
+    const idEventual = (o) => o.professor_id ?? cache.eventual.find(p => semAcento(p.nome) === semAcento(o.nome))?.id;
+    const linkFicha = (o) => {
+        const id = idEventual(o);
+        return id ? `<a class="link-ficha" title="Abrir a ficha individual para conferir as aulas" href="relatorio.html?prof=${id}&ini=${ini}&fim=${fim}">${esc(o.nome)}</a>` : esc(o.nome);
+    };
+    // Link para os registros da escola
+    const linkEscola = (e) => {
+        const id = e.escola_id ?? escolas.find(x => semAcento(x.nome) === semAcento(e.nome))?.id;
+        return id ? `<a class="link-ficha" href="#" title="Ver os registros desta escola" onclick="verRegistrosEscola(${id}, '${ini}|${fim}'); return false;">${esc(e.nome)}</a>` : esc(e.nome);
+    };
 
     const limite = data.proximos_limite.map(p => {
         const cor = p.dias >= 15 ? '#e53e3e' : '#ed8936';
-        return `<tr><td>${esc(p.nome)}</td><td>${p.dias} / 15 ${p.dias >= 15 ? '🚫' : ''}
+        return `<tr><td>${linkFicha(p)}</td><td>${p.dias} / 15 ${p.dias >= 15 ? '🚫' : ''}
             <div style="background:#e2e8f0;border-radius:6px;height:8px;margin-top:4px;"><div style="width:${Math.min(100, p.dias / 15 * 100)}%;background:${cor};height:8px;border-radius:6px;"></div></div></td><td>${p.aulas}</td></tr>`;
     });
-    const escolasHtml = data.por_escola.map(e => `<tr><td>${esc(e.nome)}</td><td>${e.ausencias}</td><td>${e.aulas}</td></tr>`);
+    let eventuaisHtml;
+    if (rh.error) {
+        eventuaisHtml = `<p style="color:#c53030;font-size:14px;">${esc(rh.error.message)}</p>`;
+    } else {
+        const lista = (rh.data || []).slice().sort((a, b) => String(a.nome).localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+        eventuaisHtml = bloco('📋 Eventuais com registro no período', lista.length,
+            '<small style="color:#718096;display:block;margin-bottom:8px;">Clique no nome para abrir a Ficha Individual, conferir as aulas e imprimir os relatórios.</small>' +
+            tabela(['Professor', 'Dias', 'Total de aulas', 'Conferidas', 'Pendentes'], lista.map(r =>
+                `<tr><td>${linkFicha(r)}</td><td>${r.dias}</td><td><b>${r.total_aulas}</b></td>
+                <td style="color:#38a169">${r.aulas_pagas}</td><td style="color:#dd6b20">${r.aulas_pendentes}</td></tr>`)));
+    }
+    const escolasHtml = data.por_escola.map(e => `<tr><td>${linkEscola(e)}</td><td>${e.ausencias}</td><td>${e.aulas}</td></tr>`);
     const motivos = data.por_motivo.map(m => `<tr><td>${esc(m.motivo)}</td><td>${m.qtd}</td></tr>`);
 
     box.innerHTML = `
@@ -569,16 +624,21 @@ async function carregarPainel() {
             ${tile(t.pendentes, 'Aulas pendentes de conferência', '#dd6b20')}${tile(t.eventuais, 'Eventuais atuando')}
             ${tile(data.ausencias, 'Ausências registradas')}${tile(data.sem_substituto, 'Ausências sem substituto', '#e53e3e')}
         </div>
-        <h3 style="margin-bottom:8px;">⚠️ Eventuais com 10 dias ou mais</h3>${tabela(['Professor', 'Dias trabalhados', 'Aulas'], limite)}
-        <h3 style="margin:25px 0 8px;">🏫 Por escola</h3>${tabela(['Escola', 'Ausências', 'Aulas de eventuais'], escolasHtml)}
-        <h3 style="margin:25px 0 8px;">📝 Motivos de falta</h3>${tabela(['Motivo', 'Quantidade'], motivos)}`;
+        ${bloco('⚠️ Eventuais com 10 dias ou mais', limite.length,
+            '<small style="color:#718096;display:block;margin-bottom:8px;">Clique no nome para abrir a Ficha Individual.</small>' + tabela(['Professor', 'Dias trabalhados', 'Aulas'], limite))}
+        ${eventuaisHtml}
+        ${bloco('🏫 Por escola', escolasHtml.length,
+            '<small style="color:#718096;display:block;margin-bottom:8px;">Clique no nome da escola para ver os registros dela neste ciclo.</small>' + tabela(['Escola', 'Ausências', 'Aulas de eventuais'], escolasHtml))}
+        ${bloco('📝 Motivos de falta', motivos.length, tabela(['Motivo', 'Quantidade'], motivos))}`;
 }
 
-// ===== REGISTROS (admin: consultar e cancelar) =====
+// ===== REGISTROS (admin: consultar, cancelar e imprimir) =====
+let regAdminTodos = [];
+
 async function carregarRegistrosAdmin() {
     const [ini, fim] = $('selCicloReg').value.split('|');
     let q = window.supabase.from('ausencias').select(`
-        id, escola_id, data_inicio, data_fim, motivo, houve_substituto, cancelado, motivo_cancelamento, sem_professor,
+        id, escola_id, data_inicio, data_fim, motivo, houve_substituto, cancelado, motivo_cancelamento, sem_professor, professor_titular_id,
         escolas(nome), professores:professor_titular_id(nome),
         substituicoes(tipo_substituto, gestor_cargo, professores:professor_substituto_id(nome), substituicoes_dias(qtd_aulas, pago))`)
         .lte('data_inicio', fim).gte('data_fim', ini).order('data_inicio', { ascending: false }).limit(500);
@@ -587,24 +647,139 @@ async function carregarRegistrosAdmin() {
 
     const { data, error } = await q;
     const tbody = $('tabelaRegistrosAdmin').querySelector('tbody');
-    if (error) { tbody.innerHTML = `<tr><td colspan="8" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
-    if (!data.length) { tbody.innerHTML = '<tr><td colspan="8">Nenhum registro neste filtro.</td></tr>'; return; }
+    if (error) { regAdminTodos = []; tbody.innerHTML = `<tr><td colspan="8" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
 
-    tbody.innerHTML = data.map(a => {
+    regAdminTodos = data.map(a => {
         const sub = a.substituicoes?.[0];
         const dias = sub?.substituicoes_dias || [];
-        const aulas = dias.reduce((t, d) => t + d.qtd_aulas, 0);
-        const pagos = dias.filter(d => d.pago).length;
-        const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
-            : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
-        const situacao = a.cancelado ? `<span style="color:#c53030">❌ Cancelado${a.motivo_cancelamento ? ' — ' + esc(a.motivo_cancelamento) : ''}</span>`
-            : pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—';
-        const acao = (!a.cancelado && !pagos) ? `<button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id})">Cancelar</button>` : '';
-        const per = a.data_inicio === a.data_fim ? br(a.data_inicio) : `${br(a.data_inicio)} a ${br(a.data_fim)}`;
-        return `<tr style="${a.cancelado ? 'opacity:.6' : ''}"><td>${per}</td><td>${esc(a.escolas?.nome)}</td>
-            <td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td><td>${esc(a.motivo)}</td>
-            <td>${quem}</td><td>${aulas || '-'}</td><td>${situacao}</td><td>${acao}</td></tr>`;
+        return {
+            id: a.id, escola: a.escolas?.nome || '-', ini: a.data_inicio, fim: a.data_fim, motivo: a.motivo || '-',
+            semProf: !!a.sem_professor, profId: a.professor_titular_id, prof: a.sem_professor ? 'Turma sem professor' : (a.professores?.nome || '-'),
+            houveSub: a.houve_substituto, subNome: sub?.professores?.nome, subTipo: sub?.tipo_substituto, subCargo: sub?.gestor_cargo,
+            aulas: dias.reduce((t, d) => t + d.qtd_aulas, 0), pagos: dias.filter(d => d.pago).length, totalDias: dias.length,
+            cancelado: a.cancelado, motivoCancel: a.motivo_cancelamento
+        };
+    });
+
+    // Lista de professores ausentes (filtro + PDF por professor)
+    const sel = $('selProfReg'), atual = sel.value;
+    const profs = new Map();
+    regAdminTodos.filter(r => !r.semProf && r.profId).forEach(r => profs.set(String(r.profId), r.prof));
+    sel.innerHTML = '<option value="">Todos</option>' + [...profs.entries()]
+        .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR', { sensitivity: 'base' }))
+        .map(([id, nome]) => `<option value="${id}">${esc(nome)}</option>`).join('');
+    sel.value = profs.has(atual) ? atual : '';
+    renderRegistrosAdmin();
+}
+
+function renderRegistrosAdmin() {
+    const tbody = $('tabelaRegistrosAdmin').querySelector('tbody');
+    const fp = $('selProfReg').value;
+    const lista = regAdminTodos.filter(r => !fp || String(r.profId) === fp);
+    if (!lista.length) { tbody.innerHTML = '<tr><td colspan="8">Nenhum registro neste filtro.</td></tr>'; return; }
+
+    tbody.innerHTML = lista.map(a => {
+        const quem = !a.houveSub ? '<i>Sem substituto</i>'
+            : `${esc(a.subNome)} <small>(${a.subTipo === 'gestor' ? 'Gestor ' + esc((a.subCargo || '').replace('Diretor ', '')) : a.subTipo})</small>`;
+        const situacao = a.cancelado ? `<span style="color:#c53030">❌ Cancelado${a.motivoCancel ? ' — ' + esc(a.motivoCancel) : ''}</span>`
+            : a.pagos ? (a.pagos === a.totalDias ? '🔒 Conferido' : '🔒 Parcial') : '—';
+        const acao = (!a.cancelado && !a.pagos) ? `<button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id})">Cancelar</button>` : '';
+        const per = a.ini === a.fim ? br(a.ini) : `${br(a.ini)} a ${br(a.fim)}`;
+        return `<tr style="${a.cancelado ? 'opacity:.6' : ''}"><td>${per}</td><td>${esc(a.escola)}</td>
+            <td>${a.semProf ? '<i>Turma sem professor</i>' : esc(a.prof)}</td><td>${esc(a.motivo)}</td>
+            <td>${quem}</td><td>${a.aulas || '-'}</td><td>${situacao}</td><td>${acao}</td></tr>`;
     }).join('');
+}
+
+// ----- PDF de ausências (geral ou por professor) -----
+async function pdfLogo() {
+    try {
+        const r = await fetch(encodeURI('Santa Branca Logo.png'));
+        if (!r.ok) return null;
+        const b = await r.blob();
+        if (!b.type.startsWith('image/')) return null;
+        const url = await new Promise(res => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(b); });
+        const dim = await new Promise(res => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res(null); i.src = url; });
+        return { url, dim, tipo: b.type.includes('png') ? 'PNG' : 'JPEG' };
+    } catch { return null; }
+}
+
+async function pdfAusencias(porProfessor) {
+    const profId = $('selProfReg').value;
+    if (porProfessor && !profId) return mostrarToast('Selecione um professor na lista "Professor ausente".', 'warning');
+    // Relatório de ausências: não inclui registros cancelados
+    let lista = regAdminTodos.filter(r => !r.cancelado && (!porProfessor || String(r.profId) === profId));
+    if (!lista.length) return mostrarToast('Não há registros para imprimir neste filtro.', 'warning');
+    lista = lista.slice().sort((a, b) => porProfessor ? a.ini.localeCompare(b.ini)
+        : a.prof.localeCompare(b.prof, 'pt-BR', { sensitivity: 'base' }) || a.ini.localeCompare(b.ini));
+
+    let janela = null;
+    try { janela = window.open('', '_blank'); } catch { /* pop-up bloqueado */ }
+    try {
+        if (!window.jspdf) throw new Error('A biblioteca de PDF não carregou. Verifique a internet/bloqueadores e recarregue a página.');
+        const doc = new window.jspdf.jsPDF({ orientation: 'landscape' });
+        if (typeof doc.autoTable !== 'function') throw new Error('O plugin de tabelas do PDF não carregou. Recarregue a página.');
+        const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+
+        const logo = await pdfLogo();
+        if (logo) {
+            try {
+                let w = 38, h = 20;
+                if (logo.dim) { const k = Math.min(38 / logo.dim.w, 20 / logo.dim.h); w = logo.dim.w * k; h = logo.dim.h * k; }
+                doc.addImage(logo.url, logo.tipo, 14, 8, w, h);
+            } catch (e) { console.warn('Logo ignorado:', e); }
+        }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+        doc.text('PREFEITURA DE SANTA BRANCA', W / 2, 16, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
+        doc.text('Secretaria Municipal de Educação', W / 2, 23, { align: 'center' });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
+        doc.text(porProfessor ? 'RELATÓRIO DE AUSÊNCIAS - PROFESSOR' : 'RELATÓRIO GERAL DE AUSÊNCIAS DE PROFESSORES', W / 2, 36, { align: 'center' });
+
+        const ciclo = $('selCicloReg').selectedOptions[0].text;
+        const escolaSel = $('selEscolaReg').value ? $('selEscolaReg').selectedOptions[0].text : 'Todas as escolas';
+        const info = [];
+        if (porProfessor) info.push(`Professor: ${$('selProfReg').selectedOptions[0].text}`);
+        info.push(`Escola: ${escolaSel}`, `Período: ${ciclo}`);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+        info.forEach((t, i) => doc.text(t, 14, 45 + i * 6));
+
+        const quem = (r) => !r.houveSub ? 'Sem substituto'
+            : `${r.subNome || '-'} (${r.subTipo === 'gestor' ? 'Gestor ' + (r.subCargo || '').replace('Diretor ', '') : r.subTipo})`;
+        const per = (r) => r.ini === r.fim ? br(r.ini) : `${br(r.ini)} a ${br(r.fim)}`;
+        const cab = porProfessor ? ['Período', 'Escola', 'Motivo', 'Substituto', 'Aulas subst.']
+            : ['Professor ausente', 'Período', 'Escola', 'Motivo', 'Substituto', 'Aulas subst.'];
+        const corpo = lista.map(r => porProfessor ? [per(r), r.escola, r.motivo, quem(r), r.aulas || '-']
+            : [r.prof, per(r), r.escola, r.motivo, quem(r), r.aulas || '-']);
+        const ultima = cab.length - 1;
+
+        doc.autoTable({
+            startY: 45 + info.length * 6 + 2, theme: 'grid', styles: { fontSize: 9 }, headStyles: { fillColor: [102, 126, 234] },
+            head: [cab], body: corpo, columnStyles: { [ultima]: { halign: 'center', cellWidth: 24 } }
+        });
+
+        let fy = doc.lastAutoTable.finalY + 10;
+        if (fy > H - 20) { doc.addPage(); fy = 20; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+        const totalAulas = lista.reduce((t, r) => t + r.aulas, 0);
+        doc.text(`Total de ausências registradas: ${lista.length}   |   Aulas dadas por substitutos: ${totalAulas}`, 14, fy);
+
+        const n = doc.internal.getNumberOfPages();
+        for (let p = 1; p <= n; p++) {
+            doc.setPage(p); doc.setFontSize(8); doc.setFont('helvetica', 'normal');
+            doc.text(`Emitido em ${new Date().toLocaleDateString('pt-BR')} - Página ${p}/${n}`, W / 2, H - 8, { align: 'center' });
+        }
+        const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_');
+        const arquivo = porProfessor
+            ? `Ausencias_${slug($('selProfReg').selectedOptions[0].text)}_${slug(ciclo)}.pdf`
+            : `Ausencias_Geral_${slug(ciclo)}.pdf`;
+        doc.save(arquivo);
+        if (janela) janela.location.href = String(doc.output('bloburl'));
+    } catch (e) {
+        console.error(e);
+        if (janela) janela.close();
+        mostrarToast('Erro ao gerar PDF: ' + (e.message || e), 'error');
+    }
 }
 
 window.cancelarRegistroAdmin = async (id) => {
