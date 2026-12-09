@@ -5,6 +5,98 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Sistema de Registro de Ausências e Aulas Eventuais</title>
     <link rel="stylesheet" href="style.css">
+
+    <!-- Melhorias do formulário: ícones, mostrar/ocultar senha e foco.
+         Fica depois do style.css para sobrescrever o que for necessário.
+         Se preferir, pode mover este bloco para dentro do style.css. -->
+    <style>
+        /* Rótulo com ícone SVG */
+        .login-box .form-group label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .login-box .form-group label svg {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            color: #8591a8;
+            transition: color 0.2s ease;
+        }
+
+        /* Ícone do rótulo ganha destaque quando o campo está em foco */
+        .login-box .form-group:focus-within label svg {
+            color: #667eea;
+        }
+
+        /* Foco nos campos */
+        .login-box .login-input {
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .login-box .login-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.18);
+        }
+
+        /* Campo de senha com botão de olho */
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper .login-input {
+            padding-right: 48px;
+        }
+
+        .toggle-senha {
+            position: absolute;
+            top: 50%;
+            right: 8px;
+            transform: translateY(-50%);
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #8591a8;
+            cursor: pointer;
+            transition: color 0.2s ease, background-color 0.2s ease;
+        }
+
+        .toggle-senha:hover {
+            color: #667eea;
+            background-color: rgba(102, 126, 234, 0.08);
+        }
+
+        .toggle-senha:focus-visible {
+            outline: none;
+            color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.35);
+        }
+
+        .toggle-senha svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        /* Alterna entre olho aberto e olho riscado */
+        .toggle-senha .icon-eye-off { display: none; }
+        .toggle-senha[aria-pressed="true"] .icon-eye { display: none; }
+        .toggle-senha[aria-pressed="true"] .icon-eye-off { display: block; }
+
+        /* Foco por teclado no botão de entrar */
+        .login-box .btn-login:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.35);
+        }
+    </style>
+
     <!-- Carrega o Supabase SDK primeiro -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -18,28 +110,81 @@
                 <h2>Sistema de Registro</h2>
                 <p>Ausências de Professores e Registro de Aulas Eventuais</p>
             </div>
-            
+
             <form id="loginForm">
                 <div class="form-group">
-                    <label>📧 E-mail</label>
-                    <input type="email" id="email" placeholder="" required class="login-input">
+                    <label for="email">
+                        <!-- Ícone de e-mail -->
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                        </svg>
+                        E-mail
+                    </label>
+                    <input type="email" id="email" placeholder="" required class="login-input"
+                           autocomplete="email">
                 </div>
-                
+
                 <div class="form-group">
-                    <label>🔒 Senha</label>
-                    <input type="password" id="senha" placeholder="" required class="login-input">
+                    <label for="senha">
+                        <!-- Ícone de cadeado -->
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        Senha
+                    </label>
+                    <div class="input-wrapper">
+                        <input type="password" id="senha" placeholder="" required class="login-input"
+                               autocomplete="current-password">
+                        <button type="button" id="toggleSenha" class="toggle-senha"
+                                aria-label="Mostrar senha" aria-pressed="false" aria-controls="senha">
+                            <!-- Olho aberto -->
+                            <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <!-- Olho riscado -->
+                            <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                                <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                                <line x1="2" y1="2" x2="22" y2="22"></line>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
-                
+
                 <button type="submit" class="btn-login">Entrar no Sistema</button>
             </form>
-            
+
             <div class="login-footer">
-                <p>Desenvolvido pelo Centro Técnico e Pedagógico da</p>
+                <p>Sistema exclusivo para uso da</p>
                 <p class="text-small">Secretaria Municipal de Educação</p>
             </div>
         </div>
     </div>
-    
+
+    <!-- Mostrar/ocultar senha -->
+    <script>
+        (function () {
+            var input = document.getElementById('senha');
+            var botao = document.getElementById('toggleSenha');
+
+            botao.addEventListener('click', function () {
+                var mostrando = input.type === 'text';
+                input.type = mostrando ? 'password' : 'text';
+                botao.setAttribute('aria-pressed', String(!mostrando));
+                botao.setAttribute('aria-label', mostrando ? 'Mostrar senha' : 'Ocultar senha');
+                input.focus();
+            });
+        })();
+    </script>
+
     <!-- Carrega os scripts na ordem correta -->
     <script src="supabase-client.js"></script>
     <script src="auth.js"></script>
