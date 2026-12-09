@@ -9,7 +9,7 @@
     <style>
         .layout-escola { display: flex; gap: 20px; align-items: flex-start; }
         .coluna-principal { flex: 1; min-width: 0; }
-        .coluna-alertas { width: 350px; position: sticky; top: 20px; }
+        .coluna-alertas { width: 300px; position: sticky; top: 20px; }
         .card-alertas { background: #fff; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); overflow: hidden; }
         .card-alertas h3 { background: #2d3748; color: white; padding: 15px; font-size: 16px; margin: 0; text-align: center; }
         .lista-alertas { max-height: 400px; overflow-y: auto; padding: 10px; }
@@ -31,6 +31,20 @@
         .linha-gerar > div { flex: 1; min-width: 90px; }
         .linha-gerar label { font-size: 11px; margin: 0 0 3px; }
         .semana-linha { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 6px; align-items: center; font-size: 14px; }
+        /* Destaque: eventuais com 10 dias ou mais (faixa no topo) */
+        .card-destaque { margin-bottom: 20px; border: 1px solid #f3d5c4; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+        .card-destaque h3 { background: #fdf0e8; color: #9c5a3c; border-bottom: 1px solid #f3d5c4; font-size: 18px; padding: 14px; }
+        .card-destaque .lista-alertas { max-height: 230px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; padding: 12px; }
+        .card-destaque .item-alerta { margin-bottom: 0; font-size: 15px; }
+        .card-destaque .alerta-vazio { grid-column: 1 / -1; }
+        /* Formulário compacto */
+        .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; }
+        .linha-sub { display: grid; grid-template-columns: minmax(190px, 1fr) 2fr; gap: 0 12px; align-items: start; }
+        #formRegistro .form-group { margin-bottom: 8px; }
+        #formRegistro label { font-size: 13px; margin-bottom: 3px; }
+        #formRegistro input, #formRegistro select { padding: 8px 10px; font-size: 14px; }
+        #formRegistro .secao { margin: 12px 0 8px; font-size: 15px; }
+        @media (max-width: 900px) { .linha-sub { grid-template-columns: 1fr; } }
         @media (max-width: 900px) { .layout-escola { flex-direction: column; } .coluna-alertas { width: 100%; position: static; } .grid2 { grid-template-columns: 1fr; } }
         @media (max-width: 600px) { .dia-container { grid-template-columns: 1fr 1fr; } }
     </style>
@@ -54,16 +68,16 @@
     </header>
 
     <div class="container">
+        <div class="card-alertas card-destaque">
+            <h3>⚠️ Eventuais com 10 dias ou mais trabalhados</h3>
+            <div class="lista-alertas" id="listaAlertas"><p class="alerta-vazio">Carregando...</p></div>
+        </div>
+
         <div class="layout-escola">
 
             <!-- COLUNA ESQUERDA -->
             <div class="coluna-alertas">
                 <div class="card-alertas">
-                    <h3>⚠️ Eventuais com 10 dias ou mais trabalhados</h3>
-                    <div class="lista-alertas" id="listaAlertas"><p class="alerta-vazio">Carregando...</p></div>
-                </div>
-
-                <div class="card-alertas" style="margin-top: 20px;">
                     <h3>📞 Lista de Eventuais <span id="contaEventuais" style="font-weight:normal;font-size:13px;opacity:.8;"></span></h3>
                     <div style="padding: 10px;">
                         <select id="listaCategoria">
@@ -90,7 +104,7 @@
                         </div>
 
                         <h3 class="secao" style="margin-top:15px">1. Dados da Ausência</h3>
-                        <div class="grid2">
+                        <div class="grid-form">
                             <div class="form-group">
                                 <label>Tipo de Ausência:</label>
                                 <select id="ausenciaTipo">
@@ -102,10 +116,8 @@
                                 <label>Professor Ausente:</label>
                                 <select id="profTitular" required><option value="">Carregando...</option></select>
                             </div>
-                        </div>
-                        <div class="grid2">
                             <div class="form-group">
-                                <label>Categoria do Professor:</label>
+                                <label>Categoria:</label>
                                 <select id="ausenciaCategoria" required>
                                     <option value="PEB I">PEB I</option><option value="PEB II">PEB II</option><option value="PEB III">PEB III</option>
                                 </select>
@@ -115,40 +127,39 @@
                                 <select id="ausenciaDisciplina" required><option value="">Carregando...</option></select>
                             </div>
                         </div>
-                        <div class="grid2">
+                        <div class="grid-form">
                             <div class="form-group">
-                                <label>Data inicial da ausência:</label>
+                                <label>Data inicial:</label>
                                 <input type="date" id="ausenciaIni" required>
                             </div>
                             <div class="form-group">
-                                <label>Data final da ausência (igual à inicial se for 1 dia):</label>
+                                <label title="Se a ausência for de 1 dia, use a mesma data da inicial">Data final (1 dia = igual à inicial):</label>
                                 <input type="date" id="ausenciaFim" required>
                             </div>
-                        </div>
-                        <div class="grid2">
                             <div class="form-group">
                                 <label>Motivo:</label>
                                 <select id="ausenciaMotivo" required><option value="">Carregando...</option></select>
                             </div>
                             <div class="form-group">
-                                <label>Qtd total de aulas ausentes (opcional):</label>
+                                <label>Qtd. de aulas (opcional):</label>
                                 <input type="number" id="ausenciaQtdAulas" min="1">
                             </div>
-                        </div>
-                        <div class="form-group">
-                            <label>Houve substituto?</label>
-                            <select id="houveSubstituto">
-                                <option value="sim">Sim</option>
-                                <option value="nao">Não</option>
-                            </select>
+                            <div class="form-group">
+                                <label>Houve substituto?</label>
+                                <select id="houveSubstituto">
+                                    <option value="sim">Sim</option>
+                                    <option value="nao">Não</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="form-group" id="divJustificativa" style="display:none">
                             <label>Por que não houve substituto?</label>
-                            <textarea id="justificativa" rows="3" style="width:100%;padding:10px;border:2px solid #e2e8f0;border-radius:8px;font:inherit"></textarea>
+                            <textarea id="justificativa" rows="2" style="width:100%;padding:10px;border:2px solid #e2e8f0;border-radius:8px;font:inherit"></textarea>
                         </div>
 
                         <div id="blocoSubstituto">
                             <h3 class="secao">2. Dados do Substituto</h3>
+                            <div class="linha-sub">
                             <div class="form-group">
                                 <label>Tipo de Substituto:</label>
                                 <select id="tipoSubstituto">
@@ -166,15 +177,14 @@
                             <div id="areaEventual">
                                 <div class="grid2">
                                     <div class="form-group">
-                                        <label>Categoria do Professor Eventual:</label>
+                                        <label>Categoria:</label>
                                         <select id="eventualCategoria"><option>PEB I</option><option>PEB II</option><option>PEB III</option></select>
                                     </div>
                                     <div class="form-group">
-                                        <label>Nome do Professor Eventual:</label>
+                                        <label>Nome do eventual:</label>
                                         <select id="profEventual"><option value="">Carregando...</option></select>
                                     </div>
                                 </div>
-                                <small style="color:#718096;display:block;margin:-10px 0 10px;">Os dias já trabalhados e as aulas no dia consideram a data inicial da ausência.</small>
                             </div>
 
                             <div id="areaOutros" style="display:none">
@@ -183,6 +193,8 @@
                                     <select id="profOutros"><option value="">Selecione...</option></select>
                                 </div>
                             </div>
+                            </div>
+                            <small style="color:#718096;display:block;margin:-2px 0 6px;">Para eventuais, os dias já trabalhados e as aulas no dia consideram a data inicial da ausência.</small>
 
                             <h3 class="secao">3. Dias e Aulas Dadas</h3>
                             <p style="font-size:13px;color:#4a5568;margin-bottom:8px;">Informe as aulas que o professor substituído dá em cada dia da semana (deixe em branco os dias sem aula). O sistema cria os dias dentro do período da ausência.</p>
