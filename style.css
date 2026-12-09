@@ -79,20 +79,92 @@ body {
     font-size: 14px;
 }
 
-.login-input {
+/* Escopo .login-box para ter prioridade sobre as regras genéricas
+   input[type="email"] / input[type="text"] (evita "pulo" visual ao
+   alternar a senha entre password e text) */
+.login-box .form-group label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.login-box .form-group label svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: #8591a8;
+    transition: color 0.2s ease;
+}
+
+/* Ícone do rótulo ganha destaque quando o campo está em foco */
+.login-box .form-group:focus-within label svg {
+    color: #667eea;
+}
+
+.login-box .login-input {
     width: 100%;
     padding: 12px 15px;
     border: 2px solid #e2e8f0;
     border-radius: 10px;
     font-size: 16px;
-    transition: all 0.3s;
+    background-color: #fff;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.login-input:focus {
+.login-box .login-input:focus {
     outline: none;
     border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.18);
 }
+
+/* Campo de senha com botão de olho */
+.input-wrapper {
+    position: relative;
+}
+
+.login-box .input-wrapper .login-input {
+    padding-right: 48px;
+}
+
+.toggle-senha {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #8591a8;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.toggle-senha:hover {
+    color: #667eea;
+    background-color: rgba(102, 126, 234, 0.08);
+}
+
+.toggle-senha:focus-visible {
+    outline: none;
+    color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.35);
+}
+
+.toggle-senha svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Alterna entre olho aberto e olho riscado */
+.toggle-senha .icon-eye-off { display: none; }
+.toggle-senha[aria-pressed="true"] .icon-eye { display: none; }
+.toggle-senha[aria-pressed="true"] .icon-eye-off { display: block; }
 
 .btn-login {
     width: 100%;
@@ -111,6 +183,11 @@ body {
 .btn-login:hover {
     transform: translateY(-2px);
     box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+}
+
+.btn-login:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.35);
 }
 
 .login-footer {
