@@ -561,7 +561,10 @@ async function iniciarNovasAbas() {
     .bloco-retratil > summary h3 { margin: 0; font-size: 17px; }
     .bloco-retratil > summary .contador { font-size: 14px; }
     .link-ficha { color: #5a67d8; font-weight: 600; text-decoration: none; cursor: pointer; }
-    .link-ficha:hover { text-decoration: underline; }`;
+    .link-ficha:hover { text-decoration: underline; }
+    #tabelaRegistrosAdmin th, #tabelaRegistrosAdmin td { padding: 8px 6px; font-size: 13px; }
+    #tabelaRegistrosAdmin th:last-child, #tabelaRegistrosAdmin td:last-child { position: sticky; right: 0; background: #fff; box-shadow: -4px 0 6px -4px rgba(0,0,0,.2); }
+    #tabelaRegistrosAdmin th:last-child { background: #f7fafc; }`;
     document.head.appendChild(st);
 })();
 
