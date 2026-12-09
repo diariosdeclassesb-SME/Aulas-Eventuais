@@ -658,7 +658,7 @@ async function carregarRegistrosAdmin() {
         const sub = a.substituicoes?.[0];
         const dias = sub?.substituicoes_dias || [];
         return {
-            id: a.id, escola: a.escolas?.nome || '-', ini: a.data_inicio, fim: a.data_fim, motivo: a.motivo || '-',
+            id: a.id, escolaId: a.escola_id, escola: a.escolas?.nome || '-', ini: a.data_inicio, fim: a.data_fim, motivo: a.motivo || '-',
             semProf: !!a.sem_professor, profId: a.professor_titular_id, prof: a.sem_professor ? 'Turma sem professor' : (a.professores?.nome || '-'),
             houveSub: a.houve_substituto, subNome: sub?.professores?.nome, subTipo: sub?.tipo_substituto, subCargo: sub?.gestor_cargo,
             aulas: dias.reduce((t, d) => t + d.qtd_aulas, 0), pagos: dias.filter(d => d.pago).length, totalDias: dias.length,
@@ -688,11 +688,13 @@ function renderRegistrosAdmin() {
             : `${esc(a.subNome)} <small>(${a.subTipo === 'gestor' ? 'Gestor ' + esc((a.subCargo || '').replace('Diretor ', '')) : a.subTipo})</small>`;
         const situacao = a.cancelado ? `<span style="color:#c53030">❌ Cancelado${a.motivoCancel ? ' — ' + esc(a.motivoCancel) : ''}</span>`
             : a.pagos ? (a.pagos === a.totalDias ? '🔒 Conferido' : '🔒 Parcial') : '—';
-        const acao = (!a.cancelado && !a.pagos) ? `<button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id})">Cancelar</button>` : '';
+        // O administrador pode editar e excluir sempre, inclusive registros já conferidos
+        const acao = a.cancelado ? '' : `<button class="btn-secondary" onclick="editarRegistroAdmin(${a.id}, ${a.escolaId})">Editar</button>
+            <button class="btn-danger" onclick="cancelarRegistroAdmin(${a.id}, ${a.pagos ? 'true' : 'false'})">Excluir</button>`;
         const per = a.ini === a.fim ? br(a.ini) : `${br(a.ini)} a ${br(a.fim)}`;
         return `<tr style="${a.cancelado ? 'opacity:.6' : ''}"><td>${per}</td><td>${esc(a.escola)}</td>
             <td>${a.semProf ? '<i>Turma sem professor</i>' : esc(a.prof)}</td><td>${esc(a.motivo)}</td>
-            <td>${quem}</td><td>${a.aulas || '-'}</td><td>${situacao}</td><td>${acao}</td></tr>`;
+            <td>${quem}</td><td>${a.aulas || '-'}</td><td>${situacao}</td><td style="white-space:nowrap">${acao}</td></tr>`;
     }).join('');
 }
 
@@ -787,13 +789,19 @@ async function pdfAusencias(porProfessor) {
     }
 }
 
-window.cancelarRegistroAdmin = async (id) => {
-    const motivo = prompt('Motivo do cancelamento (obrigatório; ficará no histórico):');
+// Abre o formulário da escola no modo administrador, já com o registro carregado para edição
+window.editarRegistroAdmin = (id, escolaId) => {
+    window.location.href = `dashboard-escola.html?escola=${escolaId}&editar=${id}`;
+};
+
+window.cancelarRegistroAdmin = async (id, conferido = false) => {
+    if (conferido && !confirm('Este registro já teve aulas conferidas. Deseja realmente excluí-lo?')) return;
+    const motivo = prompt('Motivo da exclusão (obrigatório; ficará no histórico):');
     if (motivo === null) return;
     if (!motivo.trim()) return mostrarToast('Informe o motivo.', 'error');
     const { error } = await window.supabase.rpc('rpc_cancelar_registro', { p_ausencia_id: id, p_motivo: motivo.trim() });
     if (error) return mostrarToast(error.message, 'error');
-    mostrarToast('Registro cancelado.', 'warning');
+    mostrarToast('Registro excluído (fica guardado no Histórico).', 'warning');
     carregarRegistrosAdmin();
 };
 
