@@ -93,7 +93,7 @@ function camposProf(px, eventual, item) {
         const eSel = (item?.professor_escolas || []).map(e => e.escola_id);
         const sede = (item?.professor_escolas || []).find(e => e.sede)?.escola_id;
         h = `<div style="display:flex;gap:15px;flex-wrap:wrap;align-items:flex-end;">
-            <div style="flex:1 1 260px;max-width:340px;">${h}</div>
+            <div style="flex:1 1 300px;max-width:420px;">${h}</div>
             <div class="form-group" style="flex:1 1 180px;max-width:230px;"><label>Tipo de cadastro:</label><select id="${px}Tipo" onchange="toggleCargo('${px}')">${Object.entries(VINCULOS).map(([v, t]) =>
                 `<option value="${v}" ${item?.tipo_vinculo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             <div class="form-group" id="${px}CargoBox" style="flex:1 1 170px;max-width:210px;display:${item?.tipo_vinculo === 'gestor' ? 'block' : 'none'}"><label>Tipo de gestor:</label><select id="${px}Cargo">${CARGOS.map(c => `<option value="${c}" ${item?.cargo_gestor === c ? 'selected' : ''}>${c.replace('Diretor ', '')}</option>`).join('')}</select></div></div>
