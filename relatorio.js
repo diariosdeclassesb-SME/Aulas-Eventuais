@@ -411,14 +411,13 @@ $('btnPDFRH').addEventListener('click', () => {
     gerarPDF(async () => {
         const { ini, fim } = periodo();
         const { doc, y } = await novoPDF('LISTA DE AULAS EVENTUAIS - RH', [`Período: ${br(ini)} a ${br(fim)}`]);
+        // Apenas o nome do professor e a quantidade de aulas dadas no período
         doc.autoTable({
             startY: y, theme: 'grid', styles: { fontSize: 10 }, headStyles: { fillColor: [102, 126, 234] },
-            head: [['Professor Eventual', 'Dias', 'Total de aulas']],
-            body: resumoRH.map(r => [r.nome, r.dias, r.total_aulas]),
-            columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' } }
+            head: [['Professor Eventual', 'Aulas dadas no período']],
+            body: resumoRH.map(r => [r.nome, r.total_aulas]),
+            columnStyles: { 1: { halign: 'center', cellWidth: 50 } }
         });
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-        doc.text(`Total geral de aulas: ${resumoRH.reduce((a, r) => a + r.total_aulas, 0)}`, 14, doc.lastAutoTable.finalY + 12);
         rodapePDF(doc);
         return { doc, arquivo: `Lista_RH_${ini}_a_${fim}.pdf` };
     });
