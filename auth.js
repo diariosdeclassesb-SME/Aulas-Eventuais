@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const email = document.getElementById('email').value;
             const senha = document.getElementById('senha').value;
-            const btn = loginForm.querySelector('button');
+            const btn = loginForm.querySelector('.btn-login');
             
             btn.disabled = true;
             btn.textContent = 'Entrando...';
