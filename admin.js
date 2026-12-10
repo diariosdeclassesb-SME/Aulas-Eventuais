@@ -541,6 +541,11 @@ async function iniciarNovasAbas() {
     on('selCicloPainel', 'change', carregarPainel);
     ['selCicloReg', 'selEscolaReg', 'chkCancelados'].forEach(id => on(id, 'change', carregarRegistrosAdmin));
     on('selProfReg', 'change', renderRegistrosAdmin);
+    on('btnNovoReg', 'click', () => {
+        const escolaId = $('selEscolaReg').value;
+        if (!escolaId) return mostrarToast('Selecione uma escola no filtro "Escola" para adicionar um registro.', 'warning');
+        window.location.href = `dashboard-escola.html?escola=${escolaId}`; // modo administrador: sem limite de data
+    });
     on('btnPdfGeral', 'click', () => pdfAusencias(false));
     on('btnPdfProf', 'click', () => pdfAusencias(true));
     on('btnBackupJson', 'click', () => fazerBackup('json'));
