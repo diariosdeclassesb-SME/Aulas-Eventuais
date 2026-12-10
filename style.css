@@ -178,6 +178,10 @@ body {
     cursor: pointer;
     transition: all 0.3s;
     margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
 }
 
 .btn-login:hover {
@@ -188,6 +192,13 @@ body {
 .btn-login:focus-visible {
     outline: none;
     box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.35);
+}
+
+.btn-login:disabled {
+    opacity: 0.75;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
 }
 
 .login-footer {
