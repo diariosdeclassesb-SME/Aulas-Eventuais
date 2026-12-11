@@ -3,33 +3,11 @@ let escolaAtualId = null;
 let pessoas = []; // professores e gestores desta escola
 let editandoId = null; // id do registro em edição
 let modoAdmin = false; // true quando o administrador abre a página de uma escola
-let iniOriginalEdicao = null; // data inicial do registro em edição (para saber se a data foi alterada)
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hojeISO = () => new Date().toLocaleDateString('en-CA');
 const ROTULOS = { efetivo: 'Efetivo', contratado: 'Contratado', gestor: 'Gestor' };
-
-// ===== PRAZO DE REGISTRO (perfil escola): 5 dias úteis a partir da data da aula =====
-// Sábados e domingos não contam. O administrador não tem limite.
-const PRAZO_DIAS_UTEIS = 5;
-function dataMinimaEscola() {
-    const d = new Date(hojeISO() + 'T12:00:00');
-    let n = 0;
-    while (n < PRAZO_DIAS_UTEIS) {
-        d.setDate(d.getDate() - 1);
-        if (d.getDay() % 6 !== 0) n++; // 0 = domingo, 6 = sábado
-    }
-    return d.toLocaleDateString('en-CA');
-}
-function mostrarAvisoPrazo() {
-    const div = document.createElement('div');
-    div.style.cssText = 'background:#ebf8ff;border:1px solid #90cdf4;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#2c5282;';
-    div.innerHTML = `⏳ <b>Prazo de registro:</b> até ${PRAZO_DIAS_UTEIS} dias úteis a partir da data da aula. ` +
-        `Hoje, só é possível registrar ausências a partir de <b>${dataMinimaEscola().split('-').reverse().join('/')}</b>. ` +
-        `Fora do prazo, solicite o registro à SME.`;
-    $('formRegistro').prepend(div);
-}
 
 document.addEventListener('DOMContentLoaded', async () => {
     const user = await verificarAutenticacao();
@@ -42,12 +20,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         escolaAtualId = parseInt(qs.get('escola'));
         const aviso = document.createElement('div');
         aviso.style.cssText = 'background:#ebf4ff;border:1px solid #90cdf4;border-radius:10px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;';
-        aviso.innerHTML = '<span>🛠 <b>Modo administrador:</b> você pode adicionar registros de qualquer data e editar ou excluir qualquer registro desta escola, mesmo os já conferidos.</span><button type="button" class="btn-secondary" onclick="location.href=\'dashboard-admin.html\'">⬅ Voltar ao painel administrativo</button>';
+        aviso.innerHTML = '<span>🛠 <b>Modo administrador:</b> você pode editar e excluir qualquer registro desta escola, mesmo os já conferidos.</span><button type="button" class="btn-secondary" onclick="location.href=\'dashboard-admin.html\'">⬅ Voltar ao painel administrativo</button>';
         document.querySelector('.container').prepend(aviso);
     } else if (perfil?.tipo !== 'escola' || !perfil.escola_id) { window.location.href = 'dashboard-admin.html'; return; }
     else escolaAtualId = perfil.escola_id;
 
-    if (!modoAdmin) mostrarAvisoPrazo();
     ligarEventos();
     montarGrade();
     adicionarDia();
@@ -306,12 +283,6 @@ async function salvarRegistro(e) {
         const houve = $('houveSubstituto').value === 'sim';
         if ($('ausenciaFim').value < $('ausenciaIni').value) throw new Error('A data final da ausência é anterior à inicial.');
 
-        // Prazo: a escola só registra até 5 dias úteis após a data da aula (admin: sem limite).
-        // Na edição, só bloqueia se a data inicial foi alterada para uma data fora do prazo.
-        const minEscola = dataMinimaEscola();
-        if (!modoAdmin && $('ausenciaIni').value < minEscola && (!editandoId || $('ausenciaIni').value !== iniOriginalEdicao))
-            throw new Error(`Prazo encerrado: a escola só pode registrar aulas até ${PRAZO_DIAS_UTEIS} dias úteis após a data (a partir de ${brData(minEscola)}). Solicite o registro à SME.`);
-
         const [tipo, cargo] = $('tipoSubstituto').value.split('|');
         let subId = null, dias = [];
 
@@ -382,12 +353,20 @@ async function salvarRegistro(e) {
 // ========== MEUS REGISTROS: EDITAR E CANCELAR ==========
 const brData = (d) => d ? d.split('-').reverse().join('/') : '-';
 
+// Ciclo de pagamento (20 a 19) que contém a data informada (AAAA-MM-DD)
+function cicloDe(dataISO) {
+    const [y, m, d] = dataISO.split('-').map(Number);
+    const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const mesIni = d >= 20 ? m - 1 : m - 2; // índice (0-11) do mês do dia 20 inicial
+    return { ini: fmt(new Date(y, mesIni, 20)), fim: fmt(new Date(y, mesIni + 1, 19)) };
+}
+
 async function carregarRegistros() {
     const tbody = $('tabelaRegistros').querySelector('tbody');
     const { data, error } = await window.supabase.from('ausencias').select(`
         id, data_inicio, data_fim, motivo, houve_substituto, sem_professor,
         professores:professor_titular_id(nome),
-        substituicoes(tipo_substituto, gestor_cargo, professores:professor_substituto_id(nome), substituicoes_dias(qtd_aulas, pago))`)
+        substituicoes(tipo_substituto, gestor_cargo, professor_substituto_id, professores:professor_substituto_id(nome), substituicoes_dias(qtd_aulas, pago))`)
         .eq('escola_id', escolaAtualId).eq('cancelado', false)
         .order('data_inicio', { ascending: false }).limit(40);
 
@@ -399,14 +378,20 @@ async function carregarRegistros() {
         const dias = sub?.substituicoes_dias || [];
         const aulas = dias.reduce((t, d) => t + d.qtd_aulas, 0);
         const pagos = dias.filter(d => d.pago).length;
+        let nomeSub = esc(sub?.professores?.nome);
+        if (a.houve_substituto && sub?.tipo_substituto === 'eventual' && sub.professor_substituto_id) {
+            const ciclo = cicloDe(a.data_inicio);
+            const url = `relatorio.html?prof=${sub.professor_substituto_id}&ini=${ciclo.ini}&fim=${ciclo.fim}`;
+            nomeSub = `<a href="${url}" title="Abrir a Ficha Individual (${brData(ciclo.ini)} a ${brData(ciclo.fim)})" style="color:#667eea;font-weight:600;text-decoration:underline;">${nomeSub}</a>`;
+        }
         const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
-            : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
+            : `${nomeSub} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
         const per = a.data_inicio === a.data_fim ? brData(a.data_inicio) : `${brData(a.data_inicio)} a ${brData(a.data_fim)}`;
         const botoes = `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${a.id})">Editar</button>
                <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id}, ${pagos ? 'true' : 'false'})">Excluir</button>`;
         const acoes = !pagos ? botoes
             : modoAdmin ? '<span title="Já conferido pela SME">🔒</span> ' + botoes
-            : '<span title="Já conferido pela SME. Somente o administrador do sistema pode alterar.">🔒</span>';
+            : '<span title="Já conferido pela SME. Somente o administrador pode alterar.">🔒</span>';
         return `<tr><td>${per}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
             <td>${esc(a.motivo)}</td><td>${quem}</td><td>${aulas || '-'}</td>
             <td>${pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—'}</td>
@@ -428,7 +413,6 @@ window.cancelarRegistro = async (id, conferido = false) => {
 
 function sairEdicao(reset = true) {
     editandoId = null;
-    iniOriginalEdicao = null;
     $('avisoEdicao').style.display = 'none';
     document.querySelector('#formRegistro button[type="submit"]').textContent = '✅ Salvar Registro Completo';
     if (reset) {
@@ -485,7 +469,6 @@ window.iniciarEdicao = async (id) => {
     if (!Object.keys(porData).length) adicionarDia(a.data_inicio);
 
     editandoId = id;
-    iniOriginalEdicao = a.data_inicio;
     $('avisoEdicao').style.display = 'block';
     document.querySelector('#formRegistro button[type="submit"]').textContent = '💾 Salvar alterações';
     $('formRegistro').scrollIntoView({ behavior: 'smooth', block: 'start' });
