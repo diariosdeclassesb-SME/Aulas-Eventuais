@@ -373,31 +373,85 @@ async function carregarRegistros() {
     if (error) { tbody.innerHTML = `<tr><td colspan="7" style="color:#c53030">${esc(error.message)}</td></tr>`; return; }
     if (!data.length) { tbody.innerHTML = '<tr><td colspan="7">Nenhum registro ainda.</td></tr>'; return; }
 
-    tbody.innerHTML = data.map(a => {
-        const sub = a.substituicoes?.[0];
-        const dias = sub?.substituicoes_dias || [];
-        const aulas = dias.reduce((t, d) => t + d.qtd_aulas, 0);
-        const pagos = dias.filter(d => d.pago).length;
-        let nomeSub = esc(sub?.professores?.nome);
-        if (a.houve_substituto && sub?.tipo_substituto === 'eventual' && sub.professor_substituto_id) {
-            const ciclo = cicloDe(a.data_inicio);
-            const url = `relatorio.html?prof=${sub.professor_substituto_id}&ini=${ciclo.ini}&fim=${ciclo.fim}`;
-            nomeSub = `<a href="${url}" title="Abrir a Ficha Individual (${brData(ciclo.ini)} a ${brData(ciclo.fim)})" style="color:#667eea;font-weight:600;text-decoration:underline;">${nomeSub}</a>`;
-        }
-        const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
-            : `${nomeSub} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
-        const per = a.data_inicio === a.data_fim ? brData(a.data_inicio) : `${brData(a.data_inicio)} a ${brData(a.data_fim)}`;
-        const botoes = `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${a.id})">Editar</button>
-               <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id}, ${pagos ? 'true' : 'false'})">Excluir</button>`;
-        const acoes = !pagos ? botoes
-            : modoAdmin ? '<span title="Já conferido pela SME">🔒</span> ' + botoes
-            : '<span title="Já conferido pela SME. Somente o administrador pode alterar.">🔒</span>';
-        return `<tr><td>${per}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
-            <td>${esc(a.motivo)}</td><td>${quem}</td><td>${aulas || '-'}</td>
-            <td>${pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—'}</td>
-            <td style="white-space:nowrap">${acoes}</td></tr>`;
-    }).join('');
+    // Eventuais que aparecem em vários registros ficam agrupados numa linha só (clique para expandir)
+    const itens = [], grupos = new Map();
+    data.forEach(a => {
+        const r = dadosRegistro(a);
+        if (a.houve_substituto && r.sub?.tipo_substituto === 'eventual' && r.sub.professor_substituto_id) {
+            const id = r.sub.professor_substituto_id;
+            let g = grupos.get(id);
+            if (!g) { g = { tipo: 'grupo', id, nome: r.sub.professores?.nome, regs: [] }; grupos.set(id, g); itens.push(g); }
+            g.regs.push(r);
+        } else itens.push({ tipo: 'linha', r });
+    });
+    tbody.innerHTML = itens.map(it => it.tipo === 'grupo' ? htmlGrupo(it) : htmlLinha(it.r)).join('');
 }
+
+// ----- Meus Registros: montagem das linhas -----
+let gruposAbertos = new Set(); // eventuais com a lista aberta (continua aberta ao recarregar a tabela)
+
+function dadosRegistro(a) {
+    const sub = a.substituicoes?.[0];
+    const dias = sub?.substituicoes_dias || [];
+    return { a, sub, dias, aulas: dias.reduce((t, d) => t + d.qtd_aulas, 0), pagos: dias.filter(d => d.pago).length };
+}
+const periodoRegistro = (a) => a.data_inicio === a.data_fim ? brData(a.data_inicio) : `${brData(a.data_inicio)} a ${brData(a.data_fim)}`;
+const situacaoRegistro = (pagos, total) => pagos ? (pagos === total ? '🔒 Conferido' : '🔒 Parcial') : '—';
+
+function acoesRegistro(r) {
+    const botoes = `<button type="button" class="btn-secondary" onclick="iniciarEdicao(${r.a.id})">Editar</button>
+               <button type="button" class="btn-danger" onclick="cancelarRegistro(${r.a.id}, ${r.pagos ? 'true' : 'false'})">Excluir</button>`;
+    return !r.pagos ? botoes
+        : modoAdmin ? '<span title="Já conferido pela SME">🔒</span> ' + botoes
+        : '<span title="Já conferido pela SME. Somente o administrador pode alterar.">🔒</span>';
+}
+
+// Linha comum (sem substituto, gestor, efetivo ou contratado)
+function htmlLinha(r) {
+    const { a, sub } = r;
+    const quem = !a.houve_substituto ? '<i>Sem substituto</i>'
+        : `${esc(sub?.professores?.nome)} <small>(${sub?.tipo_substituto === 'gestor' ? 'Gestor ' + esc((sub.gestor_cargo || '').replace('Diretor ', '')) : sub?.tipo_substituto})</small>`;
+    return `<tr><td>${periodoRegistro(a)}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
+        <td>${esc(a.motivo)}</td><td>${quem}</td><td>${r.aulas || '-'}</td>
+        <td>${situacaoRegistro(r.pagos, r.dias.length)}</td>
+        <td style="white-space:nowrap">${acoesRegistro(r)}</td></tr>`;
+}
+
+// Eventual: uma linha com o nome (clique expande) + uma linha para cada registro dele
+function htmlGrupo(g) {
+    const aberto = gruposAbertos.has(g.id);
+    const aulas = g.regs.reduce((t, r) => t + r.aulas, 0);
+    const totalDias = g.regs.reduce((t, r) => t + r.dias.length, 0);
+    const pagos = g.regs.reduce((t, r) => t + r.pagos, 0);
+    const ciclo = cicloDe(g.regs[0].a.data_inicio); // ficha no ciclo do registro mais recente
+    const url = `relatorio.html?prof=${g.id}&ini=${ciclo.ini}&fim=${ciclo.fim}`;
+    const n = g.regs.length;
+
+    const cab = `<tr class="grp-cab" data-grp="${g.id}" tabindex="0" role="button" aria-expanded="${aberto}"
+            onclick="toggleGrupo(${g.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleGrupo(${g.id})}"
+            style="cursor:pointer;background:#f7fafc;" title="Clique para ver os professores substituídos">
+        <td colspan="4"><span class="grp-seta" style="display:inline-block;width:18px;color:#667eea;">${aberto ? '▼' : '▶'}</span><b>${esc(g.nome)}</b>
+            <small style="color:#718096">(eventual) · ${n} registro${n > 1 ? 's' : ''}</small></td>
+        <td><b>${aulas}</b></td><td>${situacaoRegistro(pagos, totalDias)}</td>
+        <td style="white-space:nowrap"><a class="btn-secondary" href="${url}" onclick="event.stopPropagation()"
+            style="padding:6px 12px;text-decoration:none;display:inline-block;font-size:14px;" title="Abrir a Ficha Individual (${brData(ciclo.ini)} a ${brData(ciclo.fim)})">📄 Ficha</a></td></tr>`;
+
+    const det = g.regs.map(r => `<tr class="grp-det" data-grp="${g.id}" style="${aberto ? '' : 'display:none;'}background:#fcfdfe;">
+        <td style="padding-left:30px;">${periodoRegistro(r.a)}</td>
+        <td>${r.a.sem_professor ? '<i>Turma sem professor</i>' : esc(r.a.professores?.nome)}</td>
+        <td>${esc(r.a.motivo)}</td><td style="color:#a0aec0">↳ substituído</td><td>${r.aulas || '-'}</td>
+        <td>${situacaoRegistro(r.pagos, r.dias.length)}</td>
+        <td style="white-space:nowrap">${acoesRegistro(r)}</td></tr>`).join('');
+    return cab + det;
+}
+
+window.toggleGrupo = (id) => {
+    const abrir = !gruposAbertos.has(id);
+    if (abrir) gruposAbertos.add(id); else gruposAbertos.delete(id);
+    document.querySelectorAll(`#tabelaRegistros tr.grp-det[data-grp="${id}"]`).forEach(tr => { tr.style.display = abrir ? '' : 'none'; });
+    const cab = document.querySelector(`#tabelaRegistros tr.grp-cab[data-grp="${id}"]`);
+    if (cab) { cab.setAttribute('aria-expanded', String(abrir)); cab.querySelector('.grp-seta').textContent = abrir ? '▼' : '▶'; }
+};
 
 window.cancelarRegistro = async (id, conferido = false) => {
     if (conferido && !confirm('Este registro já teve aulas conferidas. Deseja realmente excluí-lo?')) return;
