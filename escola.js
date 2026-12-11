@@ -25,7 +25,7 @@ function dataMinimaEscola() {
 function mostrarAvisoPrazo() {
     const div = document.createElement('div');
     div.style.cssText = 'background:#ebf8ff;border:1px solid #90cdf4;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#2c5282;';
-    div.innerHTML = `⏳ <b>Prazo de registro:</b> até ${PRAZO_DIAS_UTEIS} dias úteis (sem contar sábado e domingo) a partir da data da aula. ` +
+    div.innerHTML = `⏳ <b>Prazo de registro:</b> até ${PRAZO_DIAS_UTEIS} dias úteis a partir da data da aula. ` +
         `Hoje, só é possível registrar ausências a partir de <b>${dataMinimaEscola().split('-').reverse().join('/')}</b>. ` +
         `Fora do prazo, solicite o registro à SME.`;
     $('formRegistro').prepend(div);
