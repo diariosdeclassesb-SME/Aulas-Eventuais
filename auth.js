@@ -74,8 +74,15 @@ function mostrarToast(mensagem, tipo = 'success') {
     const toast = document.createElement('div');
     toast.className = `toast ${tipo}`;
     toast.textContent = mensagem;
+    toast.style.cursor = 'pointer';
+    toast.title = 'Clique para fechar';
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+
+    // Tempo na tela proporcional ao tamanho do texto; erros e avisos ficam mais tempo
+    const minimo = tipo === 'success' ? 3000 : 8000;
+    const duracao = Math.min(Math.max(minimo, String(mensagem).length * 80), 20000);
+    const timer = setTimeout(() => toast.remove(), duracao);
+    toast.addEventListener('click', () => { clearTimeout(timer); toast.remove(); });
 }
 window.mostrarToast = mostrarToast;
 
