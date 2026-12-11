@@ -406,7 +406,7 @@ async function carregarRegistros() {
                <button type="button" class="btn-danger" onclick="cancelarRegistro(${a.id}, ${pagos ? 'true' : 'false'})">Excluir</button>`;
         const acoes = !pagos ? botoes
             : modoAdmin ? '<span title="Já conferido pela SME">🔒</span> ' + botoes
-            : '<span title="Já conferido pela SME. Somente o administrador pode alterar.">🔒</span>';
+            : '<span title="Já conferido pela SME. Somente o administrador do sistema pode alterar.">🔒</span>';
         return `<tr><td>${per}</td><td>${a.sem_professor ? '<i>Turma sem professor</i>' : esc(a.professores?.nome)}</td>
             <td>${esc(a.motivo)}</td><td>${quem}</td><td>${aulas || '-'}</td>
             <td>${pagos ? (pagos === dias.length ? '🔒 Conferido' : '🔒 Parcial') : '—'}</td>
