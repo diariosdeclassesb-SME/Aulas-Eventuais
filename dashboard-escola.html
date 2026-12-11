@@ -100,7 +100,9 @@
                 <div class="card">
                     <h2>📝 Registrar Ausência e Substituição</h2>
                     <div style="background:#fffaf0;border:1px solid #f6ad55;border-left:5px solid #ed8936;border-radius:8px;padding:12px 14px;margin-bottom:15px;color:#7b341e;font-size:14px;">
-                        ⏰ <b>Atenção ao prazo:</b> o registro da ausência e da substituição deve ser feito em até <b>5 dias úteis</b> após a ocorrência.
+                        ⏰ <b>Prazo para registro: 5 dias úteis</b> a partir da data da aula.
+                        Hoje é possível registrar aulas a partir de <b id="dataLimiteRegistro">--/--/----</b>.
+                        Registros fora deste prazo devem ser solicitados à SME.
                     </div>
                     <form id="formRegistro">
                         <div id="avisoEdicao" style="display:none;background:#fefcbf;border:1px solid #ecc94b;border-radius:8px;padding:12px;margin-bottom:15px;">
@@ -226,6 +228,6 @@
 
     <script src="supabase-client.js?v=7"></script>
     <script src="auth.js?v=7"></script>
-    <script src="escola.js?v=9"></script>
+    <script src="escola.js?v=10"></script>
 </body>
 </html>
