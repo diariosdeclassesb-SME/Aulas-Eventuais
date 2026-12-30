@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ficha 100</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:11px Arial,sans-serif;background:#dfe3e8;color:#000}
+#barra{position:sticky;top:0;z-index:2;background:#fff;padding:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #999;font-size:13px}
+#barra button,#barra select,#barra input{font-size:13px;padding:5px}
+.folha{width:281mm;min-height:194mm;background:#fff;margin:12px auto;padding:4mm;position:relative}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+td,th{border:1px solid #000;padding:1px 3px;height:16px;text-align:center;overflow:hidden}
+th{background:#ddd}
+input,select,textarea{font:inherit;border:0;background:#fffbe0;width:100%}
+input[type=checkbox]{width:auto}
+.l{text-align:left}
+.cab{display:flex;justify-content:center;align-items:center;gap:20px;text-align:center;margin-bottom:4px}
+.cab img{height:60px}
+h1{font-size:15px}h2{font-size:12px;text-align:center;margin:3px}
+.dia{cursor:pointer;padding:0}
+.cz{background:#ddd}
+.ass{height:34px;vertical-align:top;text-align:left}
+.lado{position:absolute;right:4mm;bottom:3mm;font-weight:bold}
+.campos{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:8px}
+.campos label{display:flex;gap:5px;font-weight:bold;align-items:center}
+textarea{height:145mm;resize:none}
+@media print{
+ @page{size:A4 landscape;margin:6mm}
+ body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #barra{display:none}
+ .folha{margin:0;padding:0;width:100%;min-height:196mm;break-after:page}
+ input,select,textarea{background:transparent;appearance:none}
+ input[type=checkbox]{appearance:auto}
+}
+</style>
+</head>
+<body>
+<div id="barra">
+ <label>Ano da ficha <input type="number" id="ano" value="2027" style="width:75px"></label>
+ <label>Marcar o dia como <select id="cod"></select></label>
+ <label>Limite de horas de curso <input type="number" id="limite" value="800" min="0" style="width:80px"></label>
+ <button onclick="print()">Imprimir ou salvar em PDF</button>
+ <span>Escolha o código e clique nos dias. Os campos amarelos são editáveis.</span>
+</div>
+
+<section class="folha">
+ <div class="cab"><img src="Santa Branca Logo.png" alt="" onerror="this.remove()"><div>PREFEITURA MUNICIPAL DE SANTA BRANCA<br>SECRETARIA MUNICIPAL DE EDUCAÇÃO<br>Rua Independência, nº 300 – Centro – Santa Branca – São Paulo – CEP: 12.380-000<br>Tel: (12) 3972-1686 - e-mail: sesantabranca@gmail.com</div></div>
+ <h1><input id="escola" value="E.M.E.F Barão de Santa Branca" style="text-align:center;font-weight:bold"></h1>
+ <table><tr>
+  <td class="l" colspan="3">Nome: <input data-k="nome" style="width:80%"></td><td class="l">Nascimento: <input type="date" data-k="nasc" style="width:60%"></td><td class="l">Sexo: <input data-k="sexo" style="width:40%"></td><td class="l">RG: <input data-k="rg" style="width:75%"></td><td class="l">CPF: <input data-k="cpf" style="width:75%"></td></tr>
+  <tr><td class="l" colspan="3">Cargo / Função: <input data-k="cargo" style="width:65%"></td><td class="l" colspan="2">Categoria: <input data-k="categoria" value="Efetivo" style="width:60%"></td><td class="l" colspan="2">Disciplina: <input data-k="disc" style="width:70%"></td></tr></table>
+ <table id="grade"></table>
+ <div style="display:flex;gap:30px;margin-top:4px">
+  <table style="width:45%"><tr><th>FALTA JUSTIFICADA</th><th>DEMAIS ITENS</th></tr><tr>
+   <td class="l">CC - Convocação Escola ou Secretaria<br>DS - Doação de Sangue<br>G - Gala<br>N - Nojo<br>SOL - Serviço Obrigatório por Lei (TRE/Júri/Fórum)<br>CV - Covid 19<br>LM - Licença Maternidade<br>LP - Licença Paternidade</td>
+   <td class="l">AM - Atestado Médico<br>AMF - Atestado Médico Familiar<br>C - Comparecimento<br>FI - Falta Injustificada<br>Fe - Férias<br>Re - Recesso Escolar<br>LSV - Licença sem Vencimento</td></tr></table>
+  <table style="width:22%"><tr><td class="ass">Assinatura do Oficial de Escola:</td></tr><tr><td class="ass">Assinatura do Diretor:</td></tr><tr><td class="ass">Professor – concordo com a contagem:</td></tr><tr><td class="ass">Data:</td></tr></table>
+  <table style="width:28%;height:40px"><tr><th>Acúmulo Total</th><td id="acum" style="font-size:15px"></td></tr><tr><td colspan="2" id="aviso"></td></tr></table>
+ </div>
+ <div class="lado">Frente</div>
+</section>
+
+<section class="folha">
+ <table><tr><th>OCORRÊNCIAS / OBSERVAÇÕES</th></tr><tr><td><textarea id="obs"></textarea></td></tr></table>
+ <table><tr><td class="ass">Assinatura do responsável:</td><td class="ass">Assinatura do Diretor:</td></tr></table>
+ <div class="lado">Verso</div>
+</section>
+
+<section class="folha">
+ <div class="campos" id="resumo"></div>
+ <h2>Tabela de Pontos - Do Professor Efetivo</h2>
+ <div style="display:flex;gap:15px;align-items:flex-start">
+ <table id="pontos" style="width:78%"></table>
+ <div style="width:22%;border:1px solid #000;padding:8px;line-height:1.9">
+  <b>Jornada</b><br><label><input type="checkbox"> Parcial</label><br><label><input type="checkbox"> Básica</label><br><label><input type="checkbox"> Integral</label><br>
+  <b>Manifestação de Interesse</b><br><label><input type="checkbox"> Braille</label> <label><input type="checkbox"> PAA</label><br><label><input type="checkbox"> Libras</label><br><label><input type="checkbox"> AEE</label><br>
+  <b>Tem acúmulo de cargo com:</b><br><label><input type="checkbox"> Estado</label><br><label><input type="checkbox"> Município</label>
+ </div></div>
+ <p style="margin-top:22px">Assinatura do Professor: ______________________________________ &nbsp; RG: <span data-c="rg"></span> &nbsp; CPF: <span data-c="cpf"></span></p>
+ <p style="margin-top:22px">Data da Inscrição: ______________ &nbsp; &nbsp; Carimbo e Assinatura do Diretor de Escola: ______________________________</p>
+ <p style="margin-top:22px">Comissão de Inscrição e Atribuição de Classes e Aulas /<span id="anoCom"></span>: ________________________________________</p>
+ <p style="margin-top:18px;line-height:2.4">Data da Análise: ______________<br>Data após Recurso: ______________</p>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const CODS=['C','AM','AMF','CC','DS','G','N','SOL','CV','LM','LP','FI','Fe','Re','LSV',''];
+const JUST=['CC','DS','G','N','SOL','CV','LM','LP'];
+const MESES=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+const br=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2});
+let dias={}, total=0, obsManual=false;
+$('cod').innerHTML=CODS.map(c=>`<option value="${c}">${c||'(em branco)'}</option>`).join('');
+$('cod').value='AM';
+
+// Padrão pelo calendário 2027: férias em janeiro e recesso em julho
+function padrao(a,m,d){
+  if(a===2027&&m===1) return d===1?'Re':'Fe';
+  if(a===2027&&m===7&&d>=3&&d<=18) return 'Re';
+  return 'C';
+}
+// Ficha do ano X: de 01/11 do ano anterior a 31/10
+const meses=()=>[11,12,1,2,3,4,5,6,7,8,9,10].map(m=>({m,a:m>10?$('ano').value-1:+$('ano').value}));
+const chave=(a,m,d)=>`${a}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+
+function grade(){
+  const ano=+$('ano').value;
+  const nums=`<tr><th>DIA / MÊS</th>${[...Array(31)].map((_,i)=>`<th>${i+1}</th>`).join('')}<th>Dias Trab.</th><th>AM</th><th>F.J.</th><th>F.I</th></tr>`;
+  let h=`<colgroup><col style="width:6%">${'<col>'.repeat(31)}${'<col style="width:4.5%">'.repeat(4)}</colgroup>`;
+  let t={w:0,am:0,fj:0,fi:0};
+  meses().forEach(({m,a},i)=>{
+    if(i===0) h+=`<tr><th colspan="36">NOVEMBRO E DEZEMBRO DE ${ano-1}</th></tr>`+nums;
+    if(i===2) h+=`<tr><th colspan="36">${ano}</th></tr>`+nums;
+    if(i===8) h+=`<tr><td colspan="36" style="height:6px"></td></tr>`;
+    const q={w:0,am:0,fj:0,fi:0};
+    let cel='';
+    for(let d=1;d<=31;d++){
+      if(d>new Date(a,m,0).getDate()){cel+='<td class="cz"></td>';continue;}
+      const k=chave(a,m,d), c=dias[k]??padrao(a,m,d);
+      if(c&&c!=='FI'&&c!=='LSV') q.w++;
+      if(c==='AM'||c==='AMF') q.am++;
+      if(JUST.includes(c)) q.fj++;
+      if(c==='FI') q.fi++;
+      cel+=`<td class="dia${c==='Fe'||c==='Re'?' cz':''}" data-d="${k}">${c}</td>`;
+    }
+    for(const x in t) t[x]+=q[x];
+    h+=`<tr><th>${MESES[m-1]}</th>${cel}<td>${q.w}</td><td>${q.am}</td><td>${q.fj}</td><td>${q.fi}</td></tr>`;
+  });
+  h+=`<tr><th colspan="32">TOTAL</th><th>${t.w}</th><th>${t.am}</th><th>${t.fj}</th><th>${t.fi}</th></tr>`;
+  $('grade').innerHTML=h;
+  // Atestados: até 15 no período não descontam
+  const exc=Math.max(0,t.am-15);
+  total=t.w-exc;
+  $('acum').textContent=total;
+  $('aviso').textContent=exc?`Descontados ${exc} dia(s) de atestado acima de 15.`:'';
+  if(!obsManual) observacoes();
+  calcular();
+}
+function observacoes(){
+  const fmt=k=>k.split('-').reverse().join('/'), lista=[];
+  let ant=null;
+  meses().forEach(({m,a})=>{
+    for(let d=1;d<=new Date(a,m,0).getDate();d++){
+      const k=chave(a,m,d), c=dias[k]??padrao(a,m,d);
+      if(ant&&ant.c===c) ant.f=k;
+      else { ant={c,i:k,f:k}; if(c&&c!=='C') lista.push(ant); }
+    }
+  });
+  $('obs').value=lista.map(x=>`${fmt(x.i)}${x.f!==x.i?' a '+fmt(x.f):''} - ${x.c}`).join('\n');
+}
+
+const inp=(id,v=0)=>`<input type="number" step="any" min="0" id="${id}" value="${v}" oninput="calcular()">`;
+const TIT=[['Doutorado',15,15],['Mestrado',10,10],['Pós-graduação',6,6],['Licenciatura Plena',5,10]];
+function montarPontos(){
+  const a=+$('ano').value;
+  $('pontos').innerHTML=`<tr><th style="width:32%">A. TEMPO DE SERVIÇO DOCENTE NA REDE MUNICIPAL</th><th colspan="2">NÚMERO DE DIAS TRABALHADOS</th><th class="a1">${a-1}</th><th class="a2">${a}</th><th>TOTAL</th><th>CONSIDERAR</th><th>RECURSO</th><th>APÓS RECURSO</th></tr>
+  <tr><td></td><td colspan="2" class="l">ATUAÇÃO: Fator 0,01</td><td>${inp('atu')}</td><td class="cz"></td><td id="tAtu"></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td colspan="2" class="l">FUNÇÃO: Fator 0,05</td><td>${inp('fun')}</td><td id="funAno"></td><td id="tFun"></td><td></td><td></td><td></td></tr>
+  <tr><th>B. TITULAÇÃO: AFIM À EDUCAÇÃO</th><th>VALOR UNITÁRIO</th><th>VALOR MÁXIMO</th><th colspan="6"></th></tr>
+  ${TIT.map(([n,u,x],i)=>`<tr><td class="l">${n}</td><td>${u}</td><td>${x}</td><td>${inp('p'+i)}</td><td>${inp('q'+i)}</td><td id="t${i}"></td><td></td><td></td><td></td></tr>`).join('')}
+  <tr><th rowspan="2">C. CURSOS DE FORMAÇÃO CONTINUADA<br>SOMATÓRIA TOTAL <span id="lim"></span> H</th><td rowspan="2">0,01/hora</td><td rowspan="2"></td><td>${inp('cur')}</td><td>${inp('horas')}</td><td rowspan="2" id="tCur"></td><td rowspan="2"></td><td rowspan="2"></td><td rowspan="2"></td></tr>
+  <tr><th>Pontos</th><th>Horas</th></tr>
+  <tr><th colspan="5">TOTAL GERAL</th><th id="geral"></th><th></th><th></th><th></th></tr>`;
+}
+function calcular(){
+  const v=id=>parseFloat($(id).value)||0;
+  const funAno=total*0.05, atu=v('atu'), fun=v('fun')+funAno;
+  const tit=TIT.map(([, ,x],i)=>Math.min(v('p'+i)+v('q'+i),x));
+  const lim=v('limite');
+  const cur=v('cur')+Math.min(v('horas'),lim)*0.01;
+  $('lim').textContent=lim; $('funAno').textContent=br(funAno);
+  $('tAtu').textContent=br(atu); $('tFun').textContent=br(fun);
+  tit.forEach((p,i)=>$('t'+i).textContent=br(p));
+  $('tCur').textContent=br(cur);
+  $('geral').textContent=br(atu+fun+tit.reduce((s,p)=>s+p,0)+cur);
+}
+function resumo(){
+  const k=n=>document.querySelector(`[data-k="${n}"]`).value;
+  const nasc=k('nasc').split('-').reverse().join('/');
+  $('resumo').innerHTML='';
+  [['Nome',k('nome')],['Data de Nascimento',nasc],['Cargo / Função',k('cargo')],['Categoria',k('categoria')],['Disciplina',k('disc')]].forEach(([r,x])=>{
+    const s=document.createElement('label'); s.textContent=`${r}: ${x}`; $('resumo').appendChild(s);
+  });
+  const e=document.createElement('label'); e.textContent='Data da Efetivação: ';
+  e.appendChild(efet); $('resumo').appendChild(e);
+  document.querySelectorAll('[data-c]').forEach(s=>s.textContent=k(s.dataset.c));
+  $('anoCom').textContent=$('ano').value;
+}
+const efet=Object.assign(document.createElement('input'),{type:'date'});
+
+$('grade').addEventListener('click',e=>{const k=e.target.dataset.d; if(k){dias[k]=$('cod').value; grade();}});
+$('obs').addEventListener('input',()=>obsManual=true);
+document.querySelectorAll('[data-k]').forEach(i=>i.addEventListener('input',resumo));
+$('limite').addEventListener('input',calcular);
+$('ano').addEventListener('change',()=>{montarPontos();grade();resumo();});
+montarPontos();grade();resumo();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
+<script src="auth.js"></script>
+<script src="ficha100.js"></script>
+</body>
+</html>
