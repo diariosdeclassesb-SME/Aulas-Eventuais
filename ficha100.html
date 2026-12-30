@@ -54,7 +54,7 @@ textarea{height:145mm;resize:none}
  <table id="grade"></table>
  <div style="display:flex;gap:30px;margin-top:4px">
   <table style="width:45%"><tr><th>FALTA JUSTIFICADA</th><th>DEMAIS ITENS</th></tr><tr>
-   <td class="l">CC - Convocação Escola ou Secretaria<br>DS - Doação de Sangue<br>G - Gala<br>N - Nojo<br>SOL - Serviço Obrigatório por Lei (TRE/Júri/Fórum)<br>CV - Covid 19<br>LM - Licença Maternidade<br>LP - Licença Paternidade</td>
+   <td class="l">CC - Convocação Escola ou Secretaria<br>DS - Doação de Sangue<br>G - Gala<br>N - Nojo<br>SOL - Serviço Obrigatório por Lei (TRE/Júri/Fórum)<br>CV - Covid 19<br>LM - Licença Maternidade<br>LP - Licença Paternidade<br>LCE - Licença para mandato eletivo de vereador</td>
    <td class="l">AM - Atestado Médico<br>AMF - Atestado Médico Familiar<br>C - Comparecimento<br>FI - Falta Injustificada<br>Fe - Férias<br>Re - Recesso Escolar<br>LSV - Licença sem Vencimento</td></tr></table>
   <table style="width:22%"><tr><td class="ass">Assinatura do Oficial de Escola:</td></tr><tr><td class="ass">Assinatura do Diretor:</td></tr><tr><td class="ass">Professor – concordo com a contagem:</td></tr><tr><td class="ass">Data:</td></tr></table>
   <table style="width:28%;height:40px"><tr><th>Acúmulo Total</th><td id="acum" style="font-size:15px"></td></tr><tr><td colspan="2" id="aviso"></td></tr></table>
@@ -86,8 +86,8 @@ textarea{height:145mm;resize:none}
 
 <script>
 const $=id=>document.getElementById(id);
-const CODS=['C','AM','AMF','CC','DS','G','N','SOL','CV','LM','LP','FI','Fe','Re','LSV',''];
-const JUST=['CC','DS','G','N','SOL','CV','LM','LP'];
+const CODS=['C','AM','AMF','CC','DS','G','N','SOL','CV','LM','LP','LCE','FI','Fe','Re','LSV',''];
+const JUST=['CC','DS','G','N','SOL','CV','LM','LP','LCE'];
 const MESES=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
 const br=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2});
 let dias={}, total=0, obsManual=false;
