@@ -844,7 +844,8 @@ const TABELAS_BACKUP = [
     ['escolas', ['id']], ['disciplinas', ['id']], ['motivos_ausencia', ['id']], ['professores', ['id']],
     ['professor_categorias', ['professor_id', 'categoria']], ['professor_escolas', ['professor_id', 'escola_id']],
     ['professor_disciplinas', ['professor_id', 'disciplina_id']], ['ausencias', ['id']], ['substituicoes', ['id']],
-    ['substituicoes_dias', ['id']], ['historico_registros', ['id']]
+    ['substituicoes_dias', ['id']], ['historico_registros', ['id']],
+    ['ficha100', ['professor_id', 'ano']], ['ficha100_config', ['ano']]
 ];
 
 async function lerTabela(nome, ordem) {
